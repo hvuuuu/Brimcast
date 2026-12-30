@@ -35,11 +35,13 @@ Free iPhone screen mirroring for Windows that removes the black bars, so videos 
 App là Electron + React (`app/`). Phần nhận hình là [UxPlay](https://github.com/FDH2/UxPlay) với một bản vá nhỏ (`engine/uxplay.patch`) và phần cắt viền, chọn màn (`engine/km/`).
 
 ```
-# trong MSYS2 UCRT64, các gói cần cài xem .github/workflows/build.yml
-engine/build-windows.sh
-# trong PowerShell
-cd app; npm ci; npm run dist
+engine/build.sh                    # trên Linux (hoặc WSL): biên dịch chéo engine, ra dist-engine/
+cd app && npm ci && npm run dist   # trên Windows: đóng gói app, ra app/dist/
 ```
+
+Các gói cần cài ghi ở đầu `engine/build.sh`.
+
+Test: `engine/tests/windows_check.py` chụp màn hình và đo vị trí hình. `engine/tests/fake_iphone.py` đóng vai iPhone, bắt tay và phát hình đúng giao thức AirPlay qua mạng.
 
 `samples/*.kmv` là luồng hình giả lập iPhone, tạo bằng `engine/tests/make_samples.py`, dùng cho nút **Phát thử** và cho test.
 

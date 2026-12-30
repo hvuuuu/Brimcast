@@ -13,7 +13,9 @@ win:
   artifactName: KinMan-Portable-${version}.${ext}
   icon: build/icon.ico
   target: [{ target: nsis, arch: x64 }, { target: zip, arch: x64 }]
+publish: null
 nsis:
+  differentialPackage: false
   oneClick: false
   perMachine: true
   allowToChangeInstallationDirectory: true

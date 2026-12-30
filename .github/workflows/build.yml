@@ -7,27 +7,29 @@ permissions: { contents: read }
 concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
 
 jobs:
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 60
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            git
-            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-libplist mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-gstreamer
-            mingw-w64-ucrt-x86_64-gst-plugins-base mingw-w64-ucrt-x86_64-gst-plugins-good mingw-w64-ucrt-x86_64-gst-plugins-bad
-            mingw-w64-ucrt-x86_64-gst-libav mingw-w64-ucrt-x86_64-glib-networking mingw-w64-ucrt-x86_64-ca-certificates
       - name: Test phần cắt viền
-        shell: msys2 {0}
-        run: gcc -O2 -Wall -o crop.exe engine/tests/test_crop.c engine/km/km_crop.c -lm && ./crop.exe && rm crop.exe
-      - name: Build engine
-        shell: msys2 {0}
-        run: engine/build-windows.sh
+        run: gcc -O2 -Wall -o /tmp/crop engine/tests/test_crop.c engine/km/km_crop.c -lm && /tmp/crop
+      - name: Build engine cho Windows
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix mingw-w64-tools ninja-build pkgconf libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev
+          engine/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: engine, path: dist-engine }
+
+  windows:
+    needs: engine
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: dist-engine }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Test engine trên Windows

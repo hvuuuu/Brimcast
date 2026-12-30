@@ -3,5 +3,5 @@ out/
 app/dist/
 dist-engine/
 test-out/
-engine/.uxplay/
+engine/.work/
 *.log

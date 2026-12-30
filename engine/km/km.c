@@ -6,9 +6,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 typedef struct {
-    GstElement *pipeline, *crop, *sink;
+    GstElement *pipeline, *crop, *scale, *size, *sink;
+    int vw, vh;              /* cỡ khung nhìn đang dùng */
+    int nw, nh; gint64 nsince;   /* cỡ mới, chờ ổn định rồi mới đổi */
+    bool stretched;
     GstPad *pad;
     gulong probe;
     char codec[8];
@@ -53,10 +62,18 @@ void km_emit(const char *fmt, ...) {
     va_list ap; va_start(ap, fmt);
     char *s = g_strdup_vprintf(fmt, ap);
     va_end(ap);
+    /* ghi một lần cho cả dòng, và tự xuống dòng trước: log của UxPlay từ luồng khác có thể đang ghi dở */
+    char *l = g_strdup_printf("\n@KM %s\n", s);
+    size_t n = strlen(l);
     g_mutex_lock(&out_lock);
-    fprintf(stdout, "@KM %s\n", s); fflush(stdout);
+    fflush(stdout);
+#ifdef _WIN32
+    DWORD w; WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), l, (DWORD) n, &w, NULL);
+#else
+    if (write(1, l, n) < 0) { /* app đã đóng */ }
+#endif
     g_mutex_unlock(&out_lock);
-    g_free(s);
+    g_free(l); g_free(s);
 }
 /* số thực luôn dùng dấu chấm, kể cả khi máy đặt vùng Việt Nam */
 static const char *num(char *buf, double v) { return g_ascii_formatd(buf, 32, "%.1f", v); }
@@ -70,7 +87,12 @@ static bool set_mode(const char *v) {
     if (!strcmp(v, "auto")) m = KM_AUTO; else if (!strcmp(v, "fit")) m = KM_FIT;
     else if (!strcmp(v, "fill")) m = KM_FILL; else if (!strcmp(v, "stretch")) m = KM_STRETCH;
     else return false;
-    g_mutex_lock(&lock); mode = m; g_mutex_unlock(&lock);
+    g_mutex_lock(&lock);
+    mode = m;
+    GstElement *hls = NULL;
+    for (int i = 0; i < MAX_PIPES; i++) if (pipes[i].sink && !strcmp(pipes[i].codec, "hls")) hls = gst_object_ref(pipes[i].sink);
+    g_mutex_unlock(&lock);
+    if (hls) { g_object_set(hls, "force-aspect-ratio", (gboolean) (m != KM_STRETCH), NULL); gst_object_unref(hls); }
     km_view_changed();
     km_emit("{\"ev\":\"mode\",\"mode\":\"%s\"}", mode_name(m));
     return true;
@@ -89,19 +111,34 @@ bool km_set_option(const char *k, const char *v) {
 }
 void km_view_changed(void) { g_atomic_int_set(&view_dirty, 1); }
 
-/* ---------- pipeline ---------- */
-const char *km_pipeline_tail(void) {
+/* ---------- pipeline ----------
+ * km_crop cắt, km_scale co về đúng cỡ khung nhìn (km_size) rồi mới tới sink. Nhờ vậy đổi vùng cắt
+ * không làm cỡ hình ở sink đổi theo, tức là không phải dựng lại swapchain giữa chừng. */
 #ifdef _WIN32
-    return "videoconvert ! video/x-raw,format=(string){NV12,I420} ! videocrop name=km_crop ! ";
-#else   /* sink X11 không nhận NV12 */
-    return "videoconvert ! video/x-raw,format=(string){NV12,I420} ! videocrop name=km_crop ! videoconvert ! videoscale ! ";
+#define SIZE_CAPS "video/x-raw(memory:D3D11Memory),format=(string)BGRA,width=%d,height=%d,pixel-aspect-ratio=1/1"
+const char *km_pipeline_tail(void) {
+    return "videoconvert ! video/x-raw,format=(string){NV12,I420} ! videocrop name=km_crop ! "
+           "d3d11upload ! d3d11convert name=km_scale add-borders=true ! capsfilter name=km_size ! ";
+}
+#else
+#define SIZE_CAPS "video/x-raw,width=%d,height=%d,pixel-aspect-ratio=1/1"
+const char *km_pipeline_tail(void) {
+    return "videoconvert ! video/x-raw,format=(string){NV12,I420} ! videocrop name=km_crop ! "
+           "videoscale name=km_scale add-borders=true ! capsfilter name=km_size ! videoconvert ! ";
+}
 #endif
+static void set_size(km_pipe_t *p, int w, int h) {
+    char buf[192]; g_snprintf(buf, sizeof buf, SIZE_CAPS, w & ~1, h & ~1);
+    GstCaps *c = gst_caps_from_string(buf);
+    g_object_set(p->size, "caps", c, NULL);
+    gst_caps_unref(c);
+    p->vw = w; p->vh = h;
 }
 
 /* gọi khi đang giữ lock; trả về true nếu cần đặt lại videocrop */
 static bool recompute(km_pipe_t *p, km_rect_t *out) {
     int w = GST_VIDEO_INFO_WIDTH(&p->info), h = GST_VIDEO_INFO_HEIGHT(&p->info);
-    km_rect_t c = km_crop_for(mode, w, h, p->bars.bars, km_window_aspect());
+    km_rect_t c = km_crop_for(mode, w, h, p->bars.bars, (double) p->vw / p->vh);
     if (!memcmp(&c, &p->applied, sizeof c)) return false;
     p->applied = c; *out = c;
     return true;
@@ -147,18 +184,21 @@ static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer dat
             gst_video_frame_unmap(&f);
         }
     }
+    int vw, vh; km_window_size(&vw, &vh);
+    if (vw != p->vw || vh != p->vh) {
+        if (vw != p->nw || vh != p->nh) { p->nw = vw; p->nh = vh; p->nsince = now; }
+        else if (now - p->nsince > 250000) { set_size(p, vw, vh); dirty = true; }     /* hết kéo cửa sổ */
+    }
     if (dirty) {
         km_rect_t c;
         g_mutex_lock(&lock);
-        bool set = recompute(p, &c);
-        bool keep = mode != KM_STRETCH;
+        bool set = recompute(p, &c), stretch = mode == KM_STRETCH;
         g_mutex_unlock(&lock);
+        if (stretch != p->stretched) { p->stretched = stretch; g_object_set(p->scale, "add-borders", (gboolean) !stretch, NULL); }
         if (set) {
             g_object_set(p->crop, "left", c.l, "right", c.r, "top", c.t, "bottom", c.b, NULL);
             km_emit("{\"ev\":\"crop\",\"l\":%d,\"t\":%d,\"r\":%d,\"b\":%d}", c.l, c.t, c.r, c.b);
         }
-        if (p->sink && g_object_class_find_property(G_OBJECT_GET_CLASS(p->sink), "force-aspect-ratio"))
-            g_object_set(p->sink, "force-aspect-ratio", keep, NULL);
     }
     return GST_PAD_PROBE_OK;
 }
@@ -185,7 +225,10 @@ void km_attach(GstElement *pipeline, const char *codec) {
     }
     p->sink = find_sink(pipeline);
     p->crop = gst_bin_get_by_name(GST_BIN(pipeline), "km_crop");
-    if (p->crop) {
+    p->scale = gst_bin_get_by_name(GST_BIN(pipeline), "km_scale");
+    p->size = gst_bin_get_by_name(GST_BIN(pipeline), "km_size");
+    if (p->crop && p->scale && p->size) {
+        int w, h; km_window_size(&w, &h); set_size(p, w, h);
         p->pad = gst_element_get_static_pad(p->crop, "sink");
         p->probe = gst_pad_add_probe(p->pad, GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, on_frame, p, NULL);
     }
@@ -198,10 +241,12 @@ void km_detach(GstElement *pipeline) {
         if (p->pipeline != pipeline) continue;
         if (p->pad) { gst_pad_remove_probe(p->pad, p->probe); gst_object_unref(p->pad); }
         g_mutex_lock(&lock);
-        GstElement *crop = p->crop, *sink = p->sink;
+        GstElement *crop = p->crop, *sink = p->sink, *scale = p->scale, *size = p->size;
         memset(p, 0, sizeof *p);
         g_mutex_unlock(&lock);
         if (crop) gst_object_unref(crop);
+        if (scale) gst_object_unref(scale);
+        if (size) gst_object_unref(size);
         if (sink) gst_object_unref(sink);
     }
 }
@@ -264,6 +309,8 @@ static gboolean on_second(gpointer d) {
     guint64 dr = rendered >= last_rendered ? rendered - last_rendered : rendered;
     guint64 dd = dropped >= last_dropped ? dropped - last_dropped : dropped;
     last_rendered = rendered; last_dropped = dropped;
+    /* bộ giải mã cũng tự bỏ khung khi không kịp mà sink không đếm; lệch 1-2 khung là do ranh giới giây */
+    if (f > dr + 2 && f - dr > dd) dd = f - dr;
     char a[32], s[32], m[32], l[32];
     km_emit("{\"ev\":\"stats\",\"rx\":%s,\"shown\":%s,\"dropped\":%" G_GUINT64_FORMAT ",\"mbps\":%s,\"late\":%s,"
             "\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"mode\":\"%s\",\"crop\":[%d,%d,%d,%d]}",
@@ -276,12 +323,30 @@ void km_client(const char *name, const char *model) {
     char n[256], m[128]; km_json_escape(name, n, sizeof n); km_json_escape(model, m, sizeof m);
     km_emit("{\"ev\":\"client\",\"name\":\"%s\",\"model\":\"%s\"}", n, m);
 }
-void km_connections(int n) { km_emit("{\"ev\":\"connections\",\"n\":%d}", n); }
+static gint connections;
+/* iPhone rớt mạng thì không có lệnh kết thúc: hết kết nối một lúc mà hình vẫn treo thì tự dọn */
+static gboolean orphan_check(gpointer d) {
+    (void) d;
+    g_mutex_lock(&lock); bool stuck = active && !demo_file; g_mutex_unlock(&lock);
+    if (stuck && g_atomic_int_get(&connections) == 0) { km_error("lost", ""); km_request_reset(); }
+    return G_SOURCE_REMOVE;
+}
+void km_connections(int n) {
+    g_atomic_int_set(&connections, n);
+    km_emit("{\"ev\":\"connections\",\"n\":%d}", n);
+    if (enabled && n == 0) g_timeout_add(2000, orphan_check, NULL);
+}
 void km_error(const char *code, const char *detail) {
     char d[512]; km_json_escape(detail, d, sizeof d);
     km_emit("{\"ev\":\"error\",\"code\":\"%s\",\"detail\":\"%s\"}", code, d);
 }
-void km_ready(int port) { km_emit("{\"ev\":\"ready\",\"port\":%d}", port); }
+static gpointer demo_thread(gpointer d);
+/* chạy từ main loop, tức là khi renderer đã sẵn sàng hẳn */
+static gboolean start_demo(gpointer d) { (void) d; g_thread_unref(g_thread_new("km-demo", demo_thread, NULL)); return G_SOURCE_REMOVE; }
+void km_ready(int port) {
+    km_emit("{\"ev\":\"ready\",\"port\":%d}", port);
+    if (demo_file) g_timeout_add(200, start_demo, NULL);
+}
 
 /* báo cáo mỗi giây từ iPhone: chỉ chuyển các trường là số */
 void km_client_report(void *node) {
@@ -307,18 +372,45 @@ void km_client_report(void *node) {
 }
 
 /* ---------- lệnh từ app ---------- */
+static void run_line(char *line) {
+    g_strstrip(line);
+    if (!*line) return;
+    char *arg = strchr(line, ' ');
+    if (arg) *arg++ = 0; else arg = "";
+    if (!strcmp(line, "quit")) km_request_quit();
+    else if (!km_set_option(line, arg)) km_error("bad-command", line);
+}
+#ifdef _WIN32
+/* Trên Windows, khi một luồng đang chờ đọc ống stdin thì mọi thao tác khác trên cùng handle đó
+ * (vd DLL driver đồ hoạ vừa nạp, gọi GetFileType) sẽ treo theo. Nên giữ ống này cho riêng mình
+ * và đưa NUL cho phần còn lại của tiến trình. */
+static HANDLE cmd_pipe;
+static void take_stdin(void) {
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE), self = GetCurrentProcess();
+    if (!DuplicateHandle(self, in, self, &cmd_pipe, 0, FALSE, DUPLICATE_SAME_ACCESS)) cmd_pipe = NULL;
+    HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (nul != INVALID_HANDLE_VALUE) { SetHandleInformation(nul, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT); SetStdHandle(STD_INPUT_HANDLE, nul); }
+}
+static bool read_some(char *buf, size_t n, size_t *got) {
+    DWORD r = 0;
+    if (!cmd_pipe || !ReadFile(cmd_pipe, buf, (DWORD) n, &r, NULL) || !r) return false;
+    *got = r; return true;
+}
+#else
+static void take_stdin(void) {}
+static bool read_some(char *buf, size_t n, size_t *got) { ssize_t r = read(0, buf, n); if (r <= 0) return false; *got = (size_t) r; return true; }
+#endif
 static gpointer stdin_thread(gpointer d) {
     (void) d;
-    char line[512];
-    while (fgets(line, sizeof line, stdin)) {
-        g_strstrip(line);
-        if (!*line) continue;
-        char *arg = strchr(line, ' ');
-        if (arg) *arg++ = 0; else arg = "";
-        if (!strcmp(line, "quit")) break;
-        if (!km_set_option(line, arg)) km_error("bad-command", line);
+    char line[512]; size_t n = 0, got;
+    while (read_some(line + n, sizeof line - 1 - n, &got)) {
+        n += got; line[n] = 0;
+        char *p = line, *e;
+        while ((e = strchr(p, '\n'))) { *e = 0; run_line(p); p = e + 1; }
+        n = strlen(p); memmove(line, p, n + 1);
+        if (n >= sizeof line - 1) n = 0;         /* dòng quá dài: bỏ */
     }
-    km_request_quit();                   /* app đóng hoặc bảo thoát */
+    km_request_quit();                   /* app đã đóng */
     return NULL;
 }
 
@@ -332,7 +424,6 @@ static gpointer demo_thread(gpointer d) {
     const guint8 *b = (const guint8 *) buf;
     if (len < 10 || memcmp(b, "KMV1", 4)) { km_error("demo", "bad file"); g_free(buf); return NULL; }
     bool h265 = b[4]; int fps = b[5] ? b[5] : 60; int w = b[6] | b[7] << 8, h = b[8] | b[9] << 8;
-    g_usleep(300000);
     video_geometry_t g; memset(&g, 0, sizeof g);
     g.width = g.width_source = w; g.height = g.height_source = h;
     if (video_renderer_choose_codec_and_size(false, h265, &g) < 0) { km_error("demo", "codec"); g_free(buf); return NULL; }
@@ -359,7 +450,7 @@ void km_start(void) {
     uintptr_t h = km_window_create();
     if (h) video_renderer_set_window_handle(h);
     g_timeout_add(1000, on_second, NULL);
+    take_stdin();
     g_thread_unref(g_thread_new("km-stdin", stdin_thread, NULL));
-    if (demo_file) g_thread_unref(g_thread_new("km-demo", demo_thread, NULL));
 }
 void km_shutdown(void) { if (started) km_window_destroy(); }

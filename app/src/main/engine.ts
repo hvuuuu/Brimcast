@@ -27,7 +27,6 @@ export class Engine {
       env.GST_PLUGIN_SCANNER = join(this.o.dir, 'bin', 'gst-plugin-scanner.exe')
       env.GST_PLUGIN_SCANNER_1_0 = env.GST_PLUGIN_SCANNER
       env.GIO_MODULE_DIR = join(this.o.dir, 'lib', 'gio', 'modules')
-      env.SSL_CERT_FILE = join(this.o.dir, 'etc', 'ssl', 'ca-bundle.crt')
     }
     return env
   }
@@ -69,6 +68,9 @@ export class Engine {
   }
 
   send(cmd: string, arg = ''): void { this.child?.stdin.write(`${cmd} ${arg}\n`) }
+
+  /** Tắt ngang; onExit sẽ coi là lỗi và app khởi động lại. */
+  kill(): void { this.child?.kill('SIGKILL') }
 
   stop(): Promise<void> { return (this.queue = this.queue.then(() => this.stopNow())) }
 

@@ -13,6 +13,8 @@ const REPO = 'https://github.com/hvuuuu/kinman'
 // test tự động: --shot=<thư mục> chụp giao diện rồi thoát
 const shotDir = process.argv.find((a) => a.startsWith('--shot='))?.slice(7)
 
+// chạy luồng chính mà không mở cửa sổ nào của app (Wine không vẽ được cửa sổ Electron)
+const noWindow = !!shotDir && process.argv.includes('--no-window')
 // lúc chụp, cửa sổ app có thể nằm dưới cửa sổ hình
 if (shotDir) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
@@ -42,6 +44,7 @@ async function main(): Promise<void> {
   let crashes = 0
   let quitting = false
   let runningArgs = ''
+  let slowStart: NodeJS.Timeout | undefined
 
   const engine = new Engine({
     dir: app.isPackaged ? join(process.resourcesPath, 'engine') : (process.env.KINMAN_ENGINE_DIR ?? join(app.getAppPath(), '..', 'dist-engine')),
@@ -82,12 +85,15 @@ async function main(): Promise<void> {
     if (state.demo) args.push('-kmo', 'demo', samplePath(state.demo), '-as', '0')
     watch.reset()
     await engine.start(args, liveOptions(state.settings))
+    // lần đầu GStreamer phải quét plugin nên có thể lâu; quá 60 giây là treo
+    clearTimeout(slowStart)
+    slowStart = setTimeout(() => { if (state.phase === 'starting') { log('engine không sẵn sàng sau 60 giây'); engine.kill() } }, 60000)
   }
 
   function onEvent(e: EngineEvent): void {
     if (e.ev !== 'stats') log(`@ ${JSON.stringify(e)}`)
     switch (e.ev) {
-      case 'ready': state.phase = 'waiting'; push(); break
+      case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; push(); break
       case 'client': state.client = e.name; push(); break
       case 'connections': if (e.n === 0) { state.client = ''; push() } break
       case 'stream':
@@ -145,7 +151,7 @@ async function main(): Promise<void> {
 
   /* ---------- bảng số liệu nổi trên hình ---------- */
   function placeHud(): void {
-    if (!hud || hud.isDestroyed()) return
+    if (!hud || hud.isDestroyed() || noWindow) return
     const v = video
     if (!v?.visible || !state.settings.hud || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
     const r = { x: v.x, y: v.y, width: v.w, height: v.h }
@@ -173,7 +179,7 @@ async function main(): Promise<void> {
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     w.webContents.on('will-navigate', (ev) => ev.preventDefault())
   }
-  win.once('ready-to-show', () => win?.show())
+  win.once('ready-to-show', () => { if (!noWindow) win?.show() })
   win.on('closed', () => { win = null; app.quit() })
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
   app.on('window-all-closed', () => app.quit())
@@ -211,13 +217,13 @@ async function main(): Promise<void> {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
     const until = async (ok: () => boolean, ms: number) => { const end = Date.now() + ms; while (!ok() && Date.now() < end) await wait(100); return ok() }
     const snap = async (w: BrowserWindow | null, name: string) => {
-      try { if (w) writeFileSync(join(dir, `${name}.png`), (await w.webContents.capturePage()).toPNG()) } catch (e) { res[`${name}-error`] = String(e) }
+      try { if (w && !noWindow) writeFileSync(join(dir, `${name}.png`), (await w.webContents.capturePage()).toPNG()) } catch (e) { res[`${name}-error`] = String(e) }
     }
     mkdirSync(dir, { recursive: true })
     res.waiting = await until(() => state.phase === 'waiting', 60000)
     res.monitors = state.monitors
     await wait(800); await snap(win, 'app-waiting')
-    await apply({ hud: true, preset: 'smooth' })
+    await apply({ hud: true, preset: 'smooth', mode: 'auto', lang: 'vi' })
     state.demo = 'video'; await start()
     res.streaming = await until(() => state.phase === 'streaming' && !!state.stats && state.stats.crop[0] > 0, 40000)
     await wait(4000)

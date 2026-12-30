@@ -25,7 +25,7 @@ static WCHAR changed_device[32];
 static int want_w, want_h, want_hz;      /* 0: giữ nguyên */
 static RECT win_rect;                    /* vị trí khi không toàn màn hình */
 static bool have_win_rect;
-static volatile LONG view_w = 16, view_h = 9;
+static volatile LONG view_w = 1920, view_h = 1080;
 static ITaskbarList2 *taskbar;
 static POINT last_mouse;
 static bool cursor_hidden;
@@ -139,13 +139,25 @@ static void apply_mode(void) {
 static void report_window(void) {
     RECT c; POINT o = {0, 0};
     GetClientRect(hwnd, &c); ClientToScreen(hwnd, &o);
-    if (c.right > 0 && c.bottom > 0) { InterlockedExchange(&view_w, c.right); InterlockedExchange(&view_h, c.bottom); }
+    if (visible && c.right > 15 && c.bottom > 15) { InterlockedExchange(&view_w, c.right); InterlockedExchange(&view_h, c.bottom); }
     km_view_changed();
     km_emit("{\"ev\":\"window\",\"visible\":%s,\"fullscreen\":%s,\"x\":%ld,\"y\":%ld,\"w\":%ld,\"h\":%ld}",
         visible ? "true" : "false", fullscreen ? "true" : "false", o.x, o.y, c.right, c.bottom);
 }
+static void window_size(const MONITORINFOEXW *mi, LONG *w, LONG *h) {      /* phần hình của cửa sổ thường, 16:9 */
+    LONG W = mi->rcWork.right - mi->rcWork.left, H = mi->rcWork.bottom - mi->rcWork.top;
+    *w = W * 7 / 10; *h = *w * 9 / 16; if (*h > H * 8 / 10) { *h = H * 8 / 10; *w = *h * 16 / 9; }
+}
+/* chưa hiện thì báo trước cỡ sẽ hiện, để pipeline dựng đúng cỡ ngay từ đầu */
+static void predict(void) {
+    MONITORINFOEXW mi = target_monitor(); LONG w, h;
+    if (!fullscreen) window_size(&mi, &w, &h);
+    else if (want_w) { w = want_w; h = want_h; }
+    else { w = mi.rcMonitor.right - mi.rcMonitor.left; h = mi.rcMonitor.bottom - mi.rcMonitor.top; }
+    if (w > 15 && h > 15) { InterlockedExchange(&view_w, w); InterlockedExchange(&view_h, h); }
+}
 static void place(void) {
-    if (!visible) return;
+    if (!visible) { predict(); return; }
     if (fullscreen) apply_mode(); else restore_mode();
     MONITORINFOEXW mi = target_monitor();
     HWND z = ontop ? HWND_TOPMOST : HWND_NOTOPMOST;
@@ -158,8 +170,11 @@ static void place(void) {
         POINT mid = { (win_rect.left + win_rect.right) / 2, (win_rect.top + win_rect.bottom) / 2 };
         if (have_win_rect && PtInRect(&mi.rcMonitor, mid)) r = win_rect;
         else {
-            LONG W = mi.rcWork.right - mi.rcWork.left, H = mi.rcWork.bottom - mi.rcWork.top;
-            LONG w = W * 7 / 10, h = w * 9 / 16; if (h > H * 8 / 10) { h = H * 8 / 10; w = h * 16 / 9; }
+            LONG W = mi.rcWork.right - mi.rcWork.left, H = mi.rcWork.bottom - mi.rcWork.top, w, h;
+            window_size(&mi, &w, &h);
+            RECT f = { 0, 0, w, h };                       /* phần hình 16:9, chưa tính viền cửa sổ */
+            AdjustWindowRectEx(&f, WS_OVERLAPPEDWINDOW, FALSE, 0);
+            w = f.right - f.left; h = f.bottom - f.top;
             r.left = mi.rcWork.left + (W - w) / 2; r.top = mi.rcWork.top + (H - h) / 2; r.right = r.left + w; r.bottom = r.top + h;
         }
     }
@@ -173,7 +188,7 @@ static void set_fullscreen(bool f) {
     if (f == fullscreen) return;
     if (f && visible) { GetWindowRect(hwnd, &win_rect); have_win_rect = true; }
     fullscreen = f;
-    place(); if (!visible) report_window();
+    place();
 }
 
 static void handle(const msg_t *m) {
@@ -195,7 +210,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp && !visible) { visible = true; SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED); place(); }
         else if (!wp && visible) {
             if (!fullscreen) { GetWindowRect(h, &win_rect); have_win_rect = true; }
-            visible = false; ShowWindow(h, SW_HIDE); restore_mode(); SetThreadExecutionState(ES_CONTINUOUS); report_window();
+            visible = false; ShowWindow(h, SW_HIDE); restore_mode(); predict(); SetThreadExecutionState(ES_CONTINUOUS); report_window();
         }
         return 0;
     case WM_KM_QUIT: restore_mode(); DestroyWindow(h); return 0;
@@ -236,6 +251,7 @@ static DWORD WINAPI run(LPVOID x) {
     wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
     hwnd = CreateWindowExW(0, wc.lpszClassName, L"K\x00EDn M\x00E0n", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1280, 720, NULL, NULL, wc.hInstance, NULL);
+    predict();
     SetEvent(ready);
     MSG m;
     while (hwnd && GetMessageW(&m, NULL, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
@@ -259,7 +275,7 @@ void km_window_command(const char *c, const char *a) {
     if (!hwnd) { handle(m); free(m); return; }           /* tham số lúc khởi động, chưa có cửa sổ */
     if (!PostMessageW(hwnd, WM_KM_CMD, 0, (LPARAM) m)) free(m);
 }
-double km_window_aspect(void) { return (double) view_w / (double) view_h; }
+void km_window_size(int *w, int *h) { *w = (int) view_w; *h = (int) view_h; }
 void km_window_destroy(void) {
     if (!hwnd) return;
     PostMessageW(hwnd, WM_KM_QUIT, 0, 0);

@@ -21,6 +21,7 @@ int  km_print_monitors(void);           /* in danh sách màn hình rồi thoát
 void km_start(void);                    /* tạo cửa sổ, luồng đọc lệnh; gọi trước video_renderer_init */
 void km_shutdown(void);
 void km_request_quit(void);             /* do uxplay.cpp cài đặt */
+void km_request_reset(void);            /* như trên: bỏ phiên hiện tại, sẵn sàng nhận phiên mới */
 
 /* renderer */
 const char *km_pipeline_tail(void);     /* đoạn pipeline thay cho "videoconvert ! videoscale ! " */
@@ -41,7 +42,7 @@ void km_ready(int port);
 uintptr_t km_window_create(void);
 void km_window_show(bool show);
 void km_window_command(const char *cmd, const char *arg);
-double km_window_aspect(void);
+void km_window_size(int *w, int *h);    /* cỡ khung nhìn; lúc chưa hiện là cỡ sẽ hiện */
 void km_window_destroy(void);
 
 /* cửa sổ gọi ngược lại */

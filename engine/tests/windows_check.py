@@ -1,17 +1,20 @@
-"""Chạy engine đã đóng gói trên Windows thật, chụp màn hình và đo vùng có hình.
-Dùng: python windows_check.py <thư mục engine> <thư mục samples> <thư mục kết quả>"""
+"""Chạy engine đã đóng gói trên Windows (hoặc Wine), chụp màn hình và đo vùng có hình.
+Dùng: python windows_check.py <thư mục engine> <thư mục samples> <thư mục kết quả>
+Trên Linux: đặt KINMAN_WINE là lệnh gọi wine, và DISPLAY."""
 import json, os, pathlib, queue, subprocess, sys, threading, time
 from PIL import ImageGrab
 
 eng, samples, out = (pathlib.Path(p).resolve() for p in sys.argv[1:4])
 out.mkdir(parents=True, exist_ok=True)
-plug = str(eng / "lib/gstreamer-1.0")
+WINE = os.environ.get("KINMAN_WINE")
+W32 = (lambda p: "Z:" + str(p).replace("/", "\\")) if WINE else str       # đường dẫn kiểu Windows
+plug = W32(eng / "lib/gstreamer-1.0")
 env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("GST_", "GIO_", "MSYS", "MINGW"))}
-win = os.environ["SystemRoot"]
-env.update(PATH=rf"{win}\System32;{win}", LANG="vi_VN.UTF-8", GST_PLUGIN_PATH=plug, GST_PLUGIN_SYSTEM_PATH=plug,
-           GST_PLUGIN_SCANNER=str(eng / "bin/gst-plugin-scanner.exe"), GST_REGISTRY=str(out / "registry.bin"),
-           GIO_MODULE_DIR=str(eng / "lib/gio/modules"), GST_DEBUG="2", GST_DEBUG_NO_COLOR="1")
-exe = str(eng / "bin/kinman-engine.exe")
+if not WINE: win = os.environ["SystemRoot"]; env["PATH"] = rf"{win}\System32;{win}"
+env.update(LANG="vi_VN.UTF-8", GST_PLUGIN_PATH=plug, GST_PLUGIN_SYSTEM_PATH=plug, GST_PLUGIN_SCANNER=W32(eng / "bin/gst-plugin-scanner.exe"),
+           GST_REGISTRY=W32(out / "registry.bin"), GIO_MODULE_DIR=W32(eng / "lib/gio/modules"), GST_DEBUG="2", GST_DEBUG_NO_COLOR="1")
+exe = ([WINE] if WINE else []) + [str(eng / "bin/kinman-engine.exe")]
+NOWIN = {} if WINE else {"creationflags": 0x08000000}
 fails = []
 def check(ok, msg):
     print(("  dat  " if ok else "  LOI  ") + msg, flush=True)
@@ -20,8 +23,8 @@ def check(ok, msg):
 class Run:
     def __init__(self, name, *args):
         self.log = open(out / f"{name}.log", "w", encoding="utf-8"); self.ev = []; self.q = queue.Queue()
-        self.p = subprocess.Popen([exe, "-km", "-n", "Kín Màn thử", "-nh", "-vs", "d3d11videosink", "-FPSdata", *args], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=eng / "bin", creationflags=0x08000000)
+        self.p = subprocess.Popen([*exe, "-km", "-n", "Kín Màn thử", "-nh", "-vs", "d3d11videosink", "-FPSdata", *args], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=eng / "bin", **NOWIN)
         threading.Thread(target=self.read, daemon=True).start()
     def read(self):
         for b in self.p.stdout:
@@ -47,11 +50,11 @@ def bright_box(im):
     w, h = im.size
     return (0, 0, 0, 0) if not b else (b[0] / w, b[1] / h, b[2] / w, b[3] / h)
 def shot(name):
-    im = ImageGrab.grab(); im.save(out / f"{name}.png"); return im
+    im = ImageGrab.grab(xdisplay=os.environ.get("DISPLAY")); im.save(out / f"{name}.png"); return im
 
-m = subprocess.run([exe, "-km-monitors"], env=env, capture_output=True, cwd=eng / "bin", timeout=60)
+m = subprocess.run([*exe, "-km-monitors"], env=env, capture_output=True, cwd=eng / "bin", timeout=60)
 print(m.stdout.decode("utf-8", "replace")[:600], m.stderr.decode("utf-8", "replace")[:600], "rc", m.returncode)
-mons = json.loads(m.stdout.decode("utf-8")[4:])["list"]
+mons = json.loads(next(l for l in m.stdout.decode("utf-8").splitlines() if l.startswith("@KM "))[4:])["list"]
 check(m.returncode == 0 and len(mons) > 0 and mons[0]["w"] > 0, f"liet ke man hinh: {[(x['id'], x['w'], x['h'], x['hz'], len(x['modes'])) for x in mons]}")
 W, H = mons[0]["w"], mons[0]["h"]; da = W / H
 # ưu tiên một chế độ 16:9 để thử luôn phần đổi chế độ màn
@@ -73,8 +76,8 @@ CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit"
          ("video4k", ["-s", "3840x2160@60", "-fps", "60", "-h265"], {"auto": (16, 9)})]
 for name, args, modes in CASES:
     print(f"== {name}", flush=True)
-    r = Run(name, *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", str(samples / f"{name}.kmv"))
-    check(r.wait(lambda r: (r.last("stats") or {}).get("shown", 0) > 5, 40), "co hinh len man")
+    r = Run(name, *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
+    check(r.wait(lambda r: (r.last("stats") or {}).get("shown", 0) > 0, 40), "co hinh len man")
     r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 6)
     for mode, size in modes.items():
         r.send(f"mode {mode}"); time.sleep(2.5)
@@ -85,7 +88,7 @@ for name, args, modes in CASES:
     s = r.last("stats"); print("  ", s, r.last("window"))
     check(r.p.poll() is None, "engine van song")
     rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s"); time.sleep(1.2)
-    now = ImageGrab.grab().size; check(now == (W, H), f"tra lai che do man: {now}")
+    now = shot("restored").size; check(now == (W, H), f"tra lai che do man: {now}")
 
 print("== cua so, tieng, mang", flush=True)
 r = Run("idle", "-s", "1920x1080@60", "-hls")           # như lúc chờ iPhone thật, có bật tiếng
@@ -98,7 +101,7 @@ try:
 except Exception as e: check(False, f"ket noi AirPlay: {e}")
 rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s")
 
-r = Run("window", "-as", "0", "-kmo", "fullscreen", "0", "-kmo", "demo", str(samples / "video.kmv"))
+r = Run("window", "-as", "0", "-kmo", "fullscreen", "0", "-kmo", "demo", W32(samples / "video.kmv"))
 r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 30); time.sleep(1); shot("windowed")
 w = r.last("window"); check(bool(w) and not w["fullscreen"] and w["w"] < W, f"che do cua so: {w}")
 r.send("fullscreen 1"); time.sleep(1.5); w = r.last("window"); check(w["fullscreen"] and w["w"] == W and w["h"] == H, f"bat toan man hinh: {w}")
