@@ -1,0 +1,17 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { Api, State } from '../shared/types'
+
+const api: Api = {
+  get: () => ipcRenderer.invoke('get'),
+  set: (p) => ipcRenderer.invoke('set', p),
+  demo: (s) => ipcRenderer.invoke('demo', s),
+  reconnect: () => ipcRenderer.invoke('reconnect'),
+  dismiss: () => ipcRenderer.invoke('dismiss'),
+  openHelp: (w) => ipcRenderer.invoke('help', w),
+  onState: (fn) => {
+    const h = (_e: unknown, s: State): void => fn(s)
+    ipcRenderer.on('state', h)
+    return () => { ipcRenderer.removeListener('state', h) }
+  }
+}
+contextBridge.exposeInMainWorld('kinman', api)

@@ -1,0 +1,33 @@
+{
+  "name": "kinman",
+  "productName": "Kin Man",
+  "version": "0.1.0",
+  "description": "Chiếu màn iPhone lên màn hình Windows, kín màn, miễn phí.",
+  "author": "hvuuuu",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "electron-vite build",
+    "dist": "electron-vite build && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.2",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

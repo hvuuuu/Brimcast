@@ -1,0 +1,48 @@
+# Kín Màn
+
+Chiếu màn iPhone lên màn hình Windows qua wifi, tự bỏ viền đen để video phủ kín màn. Miễn phí, không quảng cáo, không cần đăng nhập, không cài gì lên iPhone.
+
+*English below.*
+
+## Cài và dùng
+
+1. Tải `KinMan-Setup-….exe` ở mục [Releases](../../releases) rồi cài. File chưa có chữ ký số nên Windows sẽ cảnh báo; bấm **More info**, rồi **Run anyway**.
+2. Cho iPhone và máy tính vào cùng một wifi, mở app.
+3. Trên iPhone: Trung tâm điều khiển, **Phản chiếu màn hình**, chọn **Kín Màn**.
+
+| Kiểu hình | Làm gì |
+|---|---|
+| Tự động | Dò viền đen quanh video rồi bỏ đi. Game và app vẫn hiện đủ |
+| Vừa khung | Giữ nguyên hình từ iPhone |
+| Phủ kín | Lấp hết màn, cắt phần thừa ở mép |
+| Kéo giãn | Lấp hết màn, hình bị méo |
+
+Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S` số liệu, `Esc` thu nhỏ.
+
+## Giới hạn
+
+- Netflix và các app phim có bản quyền ra màn đen, vì app đó chặn phản chiếu.
+- Không điều khiển được iPhone từ máy tính.
+- 4K là mức app xin; iPhone tự quyết gửi bao nhiêu. Số thực nhận hiện ngay trong app.
+- iPhone không thấy máy tính: tắt VPN ở cả hai bên, và tránh wifi khách.
+
+## English
+
+Free iPhone screen mirroring for Windows that removes the black bars, so videos fill your monitor. Nothing to install on the iPhone. Install from [Releases](../../releases), join the same wifi, then choose **Kín Màn** in Screen Mirroring. The app has an English interface. DRM apps such as Netflix show a black picture because they block mirroring.
+
+## Tự build
+
+App là Electron + React (`app/`). Phần nhận hình là [UxPlay](https://github.com/FDH2/UxPlay) với một bản vá nhỏ (`engine/uxplay.patch`) và phần cắt viền, chọn màn (`engine/km/`).
+
+```
+# trong MSYS2 UCRT64, các gói cần cài xem .github/workflows/build.yml
+engine/build-windows.sh
+# trong PowerShell
+cd app; npm ci; npm run dist
+```
+
+`samples/*.kmv` là luồng hình giả lập iPhone, tạo bằng `engine/tests/make_samples.py`, dùng cho nút **Phát thử** và cho test.
+
+## Giấy phép
+
+GPL-3.0-or-later. Xem [LICENSE](LICENSE) và [THIRD-PARTY.md](THIRD-PARTY.md).

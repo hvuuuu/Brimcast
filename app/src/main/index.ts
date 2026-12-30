@@ -1,0 +1,234 @@
+import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { join } from 'node:path'
+import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
+import type { Notice, Sample, Settings, State } from '../shared/types'
+import { LoadWatch } from './adapt'
+import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
+import { Engine } from './engine'
+import type { EngineEvent } from './protocol'
+import { load, merge, save } from './settings'
+
+const REPO = 'https://github.com/hvuuuu/kinman'
+// test tự động: --shot=<thư mục> chụp giao diện rồi thoát
+const shotDir = process.argv.find((a) => a.startsWith('--shot='))?.slice(7)
+
+// lúc chụp, cửa sổ app có thể nằm dưới cửa sổ hình
+if (shotDir) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+
+// thư mục dữ liệu không dấu, để không phụ thuộc bảng mã của thư viện bên dưới
+app.setPath('userData', join(app.getPath('appData'), shotDir ? 'KinMan-test' : 'KinMan'))
+if (!app.requestSingleInstanceLock()) app.quit()
+else void app.whenReady().then(main)
+
+async function main(): Promise<void> {
+  const data = app.getPath('userData')
+  mkdirSync(data, { recursive: true })
+  const settingsFile = join(data, 'settings.json')
+  const logFile = join(data, 'kinman.log')
+  writeFileSync(logFile, `Kin Man ${app.getVersion()} ${new Date().toISOString()}\n`)
+  const log = (l: string): void => {
+    try { if (statSync(logFile).size < 5e6) appendFileSync(logFile, `${new Date().toISOString().slice(11, 23)} ${l}\n`) } catch { /* đĩa đầy: bỏ qua */ }
+  }
+
+  const state: State = {
+    settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
+    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, version: app.getVersion()
+  }
+  const watch = new LoadWatch()
+  let win: BrowserWindow | null = null
+  let hud: BrowserWindow | null = null
+  let video: Extract<EngineEvent, { ev: 'window' }> | null = null
+  let crashes = 0
+  let quitting = false
+  let runningArgs = ''
+
+  const engine = new Engine({
+    dir: app.isPackaged ? join(process.resourcesPath, 'engine') : (process.env.KINMAN_ENGINE_DIR ?? join(app.getAppPath(), '..', 'dist-engine')),
+    registry: join(data, 'gstreamer-registry.bin'),
+    lang: state.settings.lang,
+    onEvent, onLog: log,
+    onExit(code, expected) {
+      log(`engine exit ${code}${expected ? '' : ' (bất ngờ)'}`)
+      if (expected || quitting) return
+      video = null
+      Object.assign(state, { stats: null, client: '', demo: null })
+      if (++crashes > 3) { state.phase = 'failed'; notice('engine-crash'); return }
+      state.phase = 'starting'; push()
+      setTimeout(() => { if (!quitting) void start() }, 1000 * crashes)
+    }
+  })
+
+  const monitor = () => state.monitors.find((m) => m.id === state.settings.monitor) ?? state.monitors.find((m) => m.primary) ?? state.monitors[0]
+  const push = (): void => {
+    for (const w of [win, hud]) if (w && !w.isDestroyed()) w.webContents.send('state', state)
+    placeHud()
+  }
+  const notice = (n: Notice | null): void => { state.notice = n; push() }
+
+  function samplePath(s: Sample): string {
+    const dir = app.isPackaged ? join(process.resourcesPath, 'samples') : join(app.getAppPath(), '..', 'samples')
+    const q = sessionArgs(state.settings, monitor())
+    return join(dir, s === 'video' && q.includes('-h265') ? 'video4k.kmv' : `${s}.kmv`)
+  }
+
+  async function start(): Promise<void> {
+    if (!engine.installed) { state.phase = 'failed'; notice('engine-missing'); return }
+    video = null
+    Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false })
+    push()
+    const args = sessionArgs(state.settings, monitor())
+    runningArgs = args.join('\n')
+    if (state.demo) args.push('-kmo', 'demo', samplePath(state.demo), '-as', '0')
+    watch.reset()
+    await engine.start(args, liveOptions(state.settings))
+  }
+
+  function onEvent(e: EngineEvent): void {
+    if (e.ev !== 'stats') log(`@ ${JSON.stringify(e)}`)
+    switch (e.ev) {
+      case 'ready': state.phase = 'waiting'; push(); break
+      case 'client': state.client = e.name; push(); break
+      case 'connections': if (e.n === 0) { state.client = ''; push() } break
+      case 'stream':
+        state.phase = e.on ? 'streaming' : 'waiting'
+        if (e.on) { crashes = 0; watch.reset(); state.notice = null } else state.stats = null
+        push()
+        if (!e.on && state.needsReconnect && !state.demo) void start()
+        break
+      case 'stats': {
+        const { ev: _ev, ...s } = e
+        state.stats = s
+        if (state.settings.preset === 'auto' && s.codec !== 'hls' && !state.demo && watch.add(s)) {
+          const t = effectiveTier(state.settings, monitor())
+          if (t < TIERS.length - 1) {
+            log(`hạ bậc ${t} -> ${t + 1}: ${JSON.stringify(s)}`)
+            state.settings.autoTier = t + 1
+            save(settingsFile, state.settings)
+            state.needsReconnect = true
+            state.notice = 'downgraded'
+          }
+        }
+        push(); break
+      }
+      case 'mode': if (state.settings.mode !== e.mode) { state.settings.mode = e.mode; save(settingsFile, state.settings) } push(); break
+      case 'window':
+        video = e
+        if (e.visible && state.settings.fullscreen !== e.fullscreen) { state.settings.fullscreen = e.fullscreen; save(settingsFile, state.settings) }
+        push(); break
+      case 'key':
+        if (e.key === 'stats') void apply({ hud: !state.settings.hud })
+        else { state.demo = null; void start() }      // đóng cửa sổ hình = ngắt kết nối
+        break
+      case 'error':
+        if (e.code === 'lost') notice('lost')
+        else if (e.code === 'display-mode') { state.settings.display = ''; save(settingsFile, state.settings); notice('display-mode') }
+        break
+    }
+  }
+
+  async function apply(patch: Partial<Settings>): Promise<void> {
+    const old = state.settings
+    const next = merge(old, { ...old, ...patch })
+    if (patch.preset === 'auto') next.autoTier = 0      // chọn lại Tự động là cho thử lại từ mức cao nhất
+    if (next.monitor !== old.monitor) next.display = '' // chế độ màn chỉ đúng cho từng màn
+    state.settings = next
+    save(settingsFile, next)
+    const before = liveOptions(old)
+    liveOptions(next).forEach(([k, v], i) => { if (v !== before[i]![1]) engine.send(k, v) })
+    if (sessionArgs(next, monitor()).join('\n') !== runningArgs) {
+      if (state.phase === 'streaming' && !state.demo) state.needsReconnect = true
+      else if (state.phase !== 'failed') { push(); await start(); return }
+    } else state.needsReconnect = false
+    push()
+  }
+
+  /* ---------- bảng số liệu nổi trên hình ---------- */
+  function placeHud(): void {
+    if (!hud || hud.isDestroyed()) return
+    const v = video
+    if (!v?.visible || !state.settings.hud || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
+    const r = { x: v.x, y: v.y, width: v.w, height: v.h }
+    const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r
+    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: 250, height: 92 }
+    const c = hud.getBounds()
+    if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) hud.setBounds(b)
+    if (!hud.isVisible()) { hud.showInactive(); hud.setAlwaysOnTop(true, 'screen-saver') }
+  }
+
+  const prefs = { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false }
+  const loadPage = (w: BrowserWindow, page: string): Promise<void> =>
+    process.env.ELECTRON_RENDERER_URL ? w.loadURL(`${process.env.ELECTRON_RENDERER_URL}/${page}`) : w.loadFile(join(import.meta.dirname, '../renderer', page))
+
+  hud = new BrowserWindow({ width: 250, height: 92, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: prefs })
+  hud.setIgnoreMouseEvents(true)
+  void loadPage(hud, 'hud.html')
+
+  win = new BrowserWindow({
+    width: 1000, height: 700, minWidth: 820, minHeight: 600, show: false, title: 'Kín Màn', autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141c2c' : '#e6eaf0', webPreferences: prefs
+  })
+  win.removeMenu()
+  for (const w of [win, hud]) {
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    w.webContents.on('will-navigate', (ev) => ev.preventDefault())
+  }
+  win.once('ready-to-show', () => win?.show())
+  win.on('closed', () => { win = null; app.quit() })
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
+  app.on('window-all-closed', () => app.quit())
+  app.on('before-quit', (ev) => {
+    if (quitting) return
+    quitting = true
+    ev.preventDefault()
+    void engine.stop().finally(() => app.quit())
+  })
+
+  ipcMain.handle('get', () => state)
+  ipcMain.handle('set', (_e, p: Partial<Settings>) => apply(p))
+  ipcMain.handle('demo', async (_e, s: Sample | null) => {
+    if (s !== null && !['video', 'film', 'full', 'portrait'].includes(s)) return
+    state.demo = s; state.notice = null; crashes = 0
+    await start()
+  })
+  ipcMain.handle('reconnect', () => { state.demo = null; crashes = 0; state.notice = null; return start() })
+  ipcMain.handle('dismiss', () => notice(null))
+  ipcMain.handle('help', (_e, w: string) => shell.openExternal(w === 'issues' ? `${REPO}/issues` : REPO))
+
+  await loadPage(win, 'index.html')
+  if (state.settings.name === 'Kín Màn') state.settings.name = `Kín Màn (${hostname()})`.slice(0, 50)
+  const refresh = async (): Promise<void> => { if (engine.installed) { state.monitors = await engine.monitors(); push() } }
+  await refresh()
+  let t: NodeJS.Timeout | undefined
+  const changed = (): void => { clearTimeout(t); t = setTimeout(() => void refresh(), 800) }
+  screen.on('display-added', changed); screen.on('display-removed', changed); screen.on('display-metrics-changed', changed)
+  await start()
+  if (shotDir) await shots(shotDir)
+
+  /** Đi qua các màn hình chính và chụp lại; dùng trong CI. */
+  async function shots(dir: string): Promise<void> {
+    const res: Record<string, unknown> = {}
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    const until = async (ok: () => boolean, ms: number) => { const end = Date.now() + ms; while (!ok() && Date.now() < end) await wait(100); return ok() }
+    const snap = async (w: BrowserWindow | null, name: string) => {
+      try { if (w) writeFileSync(join(dir, `${name}.png`), (await w.webContents.capturePage()).toPNG()) } catch (e) { res[`${name}-error`] = String(e) }
+    }
+    mkdirSync(dir, { recursive: true })
+    res.waiting = await until(() => state.phase === 'waiting', 60000)
+    res.monitors = state.monitors
+    await wait(800); await snap(win, 'app-waiting')
+    await apply({ hud: true, preset: 'smooth' })
+    state.demo = 'video'; await start()
+    res.streaming = await until(() => state.phase === 'streaming' && !!state.stats && state.stats.crop[0] > 0, 40000)
+    await wait(4000)
+    res.stats = state.stats; res.window = video
+    await snap(win, 'app-streaming'); await snap(hud, 'hud')
+    writeFileSync(join(dir, 'fullscreen-now'), '')      // báo cho script chụp cả màn
+    await until(() => existsSync(join(dir, 'screen-done')), 20000)
+    await apply({ lang: 'en', mode: 'fit' }); await wait(1500); res.fit = state.stats; await snap(win, 'app-en')
+    state.demo = null; await start()
+    res.waitingAgain = await until(() => state.phase === 'waiting', 30000)
+    writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 2))
+    app.quit()
+  }
+}

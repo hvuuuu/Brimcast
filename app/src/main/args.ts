@@ -1,0 +1,61 @@
+import type { Monitor, Settings } from '../shared/types'
+
+export interface Quality { height: number; fps: number; lowLatency: boolean }
+
+export const TIERS: Quality[] = [
+  { height: 2160, fps: 60, lowLatency: false },
+  { height: 1080, fps: 60, lowLatency: false },
+  { height: 1080, fps: 30, lowLatency: false }
+]
+
+/** Độ cao lớn nhất mà màn đang chọn hiện được. */
+export function maxHeight(m: Monitor | undefined): number {
+  if (!m) return 2160
+  return Math.max(m.h, ...m.modes.map((x) => x[1]))
+}
+
+/** Bậc thấp nhất của "Tự động" có ích cho màn này: màn 1080p thì khỏi xin 4K. */
+export function effectiveTier(s: Settings, m: Monitor | undefined): number {
+  const floor = maxHeight(m) >= 1440 ? 0 : 1
+  return Math.min(TIERS.length - 1, Math.max(floor, s.autoTier))
+}
+
+export function qualityFor(s: Settings, m: Monitor | undefined): Quality {
+  switch (s.preset) {
+    case 'smooth': return { height: 1080, fps: 60, lowLatency: true }
+    case 'sharp': return { height: 2160, fps: 30, lowLatency: false }
+    case 'max': return { height: 2160, fps: 60, lowLatency: false }
+    case 'custom': return s.custom
+    default: return TIERS[effectiveTier(s, m)]!
+  }
+}
+
+/** Tham số cần khởi động lại engine mới đổi được. */
+export function sessionArgs(s: Settings, m: Monitor | undefined): string[] {
+  const q = qualityFor(s, m)
+  const width = Math.round((q.height * 16) / 9)
+  const a = ['-n', cleanName(s.name), '-nh', '-s', `${width}x${q.height}@60`, '-fps', String(q.fps), '-FPSdata', '-nofreeze']
+  // iPhone chỉ gửi trên 1080p bằng H.265
+  if (q.height > 1080) a.push('-h265')
+  if (q.lowLatency) a.push('-vsync', 'no')
+  if (s.youtube) a.push('-hls')
+  return a
+}
+
+/** Tham số đổi được ngay khi đang chiếu. */
+export function liveOptions(s: Settings): [string, string][] {
+  return [
+    ['mode', s.mode],
+    ['monitor', s.monitor],
+    ['display', s.display || 'keep'],
+    ['ontop', s.onTop ? '1' : '0'],
+    ['fullscreen', s.fullscreen ? '1' : '0']
+  ]
+}
+
+export function cleanName(n: string): string {
+  // tên không được bắt đầu bằng "-" (engine tưởng là tham số) và tối đa 63 byte trong mDNS
+  let v = n.replace(/[\u0000-\u001f"]/g, '').replace(/^[-\s]+/, '').trim()
+  while (new TextEncoder().encode(v).length > 50) v = v.slice(0, -1)
+  return v || 'Kín Màn'
+}

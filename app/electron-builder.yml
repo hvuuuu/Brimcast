@@ -1,0 +1,23 @@
+appId: io.github.hvuuuu.kinman
+productName: Kin Man
+copyright: GPL-3.0-or-later
+directories: { output: dist, buildResources: build }
+files: [out/**, package.json]
+electronLanguages: [vi, en-US]
+extraResources:
+  - { from: ../dist-engine, to: engine }
+  - { from: ../samples, to: samples }
+  - { from: ../LICENSE, to: LICENSE.txt }
+  - { from: ../THIRD-PARTY.md, to: THIRD-PARTY.md }
+win:
+  artifactName: KinMan-Portable-${version}.${ext}
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: x64 }, { target: zip, arch: x64 }]
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  installerLanguages: [vi_VN, en_US]
+  shortcutName: Kín Màn
+  artifactName: KinMan-Setup-${version}.${ext}
+  include: build/installer.nsh

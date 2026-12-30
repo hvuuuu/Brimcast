@@ -1,0 +1,25 @@
+/* Dò viền đen và tính vùng cắt. Không phụ thuộc GStreamer để test riêng được. */
+#ifndef KM_CROP_H
+#define KM_CROP_H
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum { KM_AUTO, KM_FIT, KM_FILL, KM_STRETCH } km_mode_t;
+typedef struct { int l, t, r, b; } km_rect_t;   /* số pixel cắt ở mỗi cạnh */
+
+typedef struct {
+    int w, h;
+    km_rect_t bars;          /* viền đang áp dụng */
+    km_rect_t cand;          /* viền đang chờ xác nhận */
+    int64_t cand_since;      /* ms */
+    int outside;             /* số lần liên tiếp thấy hình ngoài vùng cắt */
+    bool expanded_once;
+} km_bars_t;
+
+void km_bars_reset(km_bars_t *s, int w, int h);
+/* đo một khung (mặt phẳng Y); trả về false nếu khung tối đen, không kết luận được */
+bool km_bars_measure(const uint8_t *y, int stride, int w, int h, km_rect_t *out);
+/* cập nhật trạng thái; trả về true nếu viền áp dụng vừa đổi */
+bool km_bars_update(km_bars_t *s, const uint8_t *y, int stride, int64_t now_ms);
+km_rect_t km_crop_for(km_mode_t mode, int w, int h, km_rect_t bars, double display_aspect);
+#endif

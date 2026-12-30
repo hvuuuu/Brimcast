@@ -1,0 +1,7 @@
+node_modules/
+out/
+app/dist/
+dist-engine/
+test-out/
+engine/.uxplay/
+*.log

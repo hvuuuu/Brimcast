@@ -1,0 +1,282 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4fafab4..503410c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -91,6 +91,10 @@ endif()
+ 
+ add_executable( uxplay uxplay.cpp )
+ target_link_libraries( uxplay renderers airplay )
++if ( WIN32 )
++  enable_language( RC )
++  target_sources( uxplay PRIVATE km/engine.rc )
++endif()
+ if (DBUS_FOUND)
+       target_link_libraries( uxplay ${DBUS_LIBRARY})
+ endif()
+diff --git a/lib/raop.c b/lib/raop.c
+index 451d5ac..12cda61 100644
+--- a/lib/raop.c
++++ b/lib/raop.c
+@@ -770,7 +770,7 @@ int raop_set_plist(raop_t *raop, const char *plist_item, const int value) {
+         raop->overscanned = (uint8_t) (value ? 1 : 0);
+         if ((int) raop->overscanned  != value) retval = 1;
+     } else if (strcmp(plist_item, "clientFPSdata") == 0) {
+-        raop->clientFPSdata = (value ? 1 : 0);
++        raop->clientFPSdata = (value == 2 ? 2 : value ? 1 : 0);
+         if ((int) raop->clientFPSdata  != value) retval = 1;
+     } else if (strcmp(plist_item, "audio_delay_micros") == 0) {
+         if (value >= 0 && value <= 10 * SECOND_IN_USECS) {     
+diff --git a/lib/raop_rtp_mirror.c b/lib/raop_rtp_mirror.c
+index 3abdda2..7357438 100644
+--- a/lib/raop_rtp_mirror.c
++++ b/lib/raop_rtp_mirror.c
+@@ -17,6 +17,8 @@
+ 
+ #include "raop_rtp_mirror.h"
+ 
++void km_client_report(void *plist_dict);   /* engine/km/km.c */
++
+ #include <stdlib.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -875,6 +877,11 @@ raop_rtp_mirror_thread(void *arg)
+                             uint32_t plist_len = 0;
+                             plist_t root_node = NULL;
+                             plist_from_bin((char *) payload, plist_size, &root_node);
++                            if (raop_rtp_mirror->show_client_FPS_data == 2) {
++                                km_client_report(root_node);
++                                plist_free(root_node);
++                                break;
++                            }
+                             plist_to_xml(root_node, &plist_xml, &plist_len);
+                             logger_log(raop_rtp_mirror->logger, LOGGER_INFO, "%s", plist_xml);
+                             free(plist_xml);
+diff --git a/renderers/CMakeLists.txt b/renderers/CMakeLists.txt
+index 01a4eed..ff419bd 100644
+--- a/renderers/CMakeLists.txt
++++ b/renderers/CMakeLists.txt
+@@ -49,7 +49,16 @@ add_library( renderers
+              STATIC
+              audio_renderer.c
+              video_renderer.c
+-             mux_renderer.c )
++             mux_renderer.c
++             ../km/km.c
++             ../km/km_crop.c
++             ../km/km_window_win32.c
++             ../km/km_window_stub.c )
++
++target_include_directories( renderers PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../km ${CMAKE_CURRENT_SOURCE_DIR} )
++if ( WIN32 )
++  target_link_libraries( renderers PUBLIC gdi32 user32 ole32 uuid )
++endif()
+ 
+ target_link_libraries ( renderers PUBLIC airplay )
+ 
+diff --git a/renderers/video_renderer.c b/renderers/video_renderer.c
+index b6c1f1c..fc07fb7 100644
+--- a/renderers/video_renderer.c
++++ b/renderers/video_renderer.c
+@@ -23,6 +23,7 @@
+ #include <gst/gst.h>
+ #include <gst/app/gstappsrc.h>
+ #include "video_renderer.h"
++#include "km.h"
+ #include <gst/video/videooverlay.h>
+ 
+ static uintptr_t external_window_handle = 0;
+@@ -390,9 +391,13 @@ void video_renderer_init(logger_t *render_logger, const char *server_name, video
+             if (!rtp || jpeg_pipeline) {
+                 g_string_append(launch, " ! ");
+                 append_videoflip(launch, &videoflip[0], &videoflip[1]);
+-                g_string_append(launch, converter);
+-                g_string_append(launch, " ! ");
+-                g_string_append(launch, "videoscale ! ");
++                if (km_enabled() && !jpeg_pipeline) {
++                    g_string_append(launch, km_pipeline_tail());
++                } else {
++                    g_string_append(launch, converter);
++                    g_string_append(launch, " ! ");
++                    g_string_append(launch, "videoscale ! ");
++                }
+                 if (jpeg_pipeline) {
+                     g_string_append(launch, " imagefreeze allow-replace=TRUE ! textoverlay name=metadata_overlay ! ");
+                 }
+@@ -478,6 +483,7 @@ void video_renderer_init(logger_t *render_logger, const char *server_name, video
+             }
+         }
+ #endif
++        km_attach(renderer_type[i]->pipeline, renderer_type[i]->codec);
+         renderer_type[i]->bus = gst_element_get_bus(renderer_type[i]->pipeline);
+         gst_bus_set_sync_handler(renderer_type[i]->bus, window_handle_bus_sync_handler, NULL, NULL);
+         gst_element_set_state (renderer_type[i]->pipeline, GST_STATE_READY);
+@@ -511,6 +517,7 @@ void video_renderer_resume() {
+     if (!renderer) {
+         return;
+     }
++    if (hls_video) km_stream_begin(hls, 0, 0);
+     gst_element_set_state (renderer->pipeline, GST_STATE_PLAYING);
+     GstState state;
+     /* wait with timeout 100 msec for pipeline to change state from PAUSED to PLAYING */
+@@ -526,6 +533,7 @@ void video_renderer_start() {
+     GstState state;
+     const gchar *state_name = NULL;
+     if (hls_video) {
++        km_stream_begin(hls, 0, 0);
+         g_object_set (G_OBJECT (renderer->pipeline), "uri", renderer->uri, NULL);
+         gst_element_set_state (renderer->pipeline, GST_STATE_PAUSED);
+ 	gst_element_get_state(renderer->pipeline, &state, NULL, 1000 * GST_MSECOND);
+@@ -653,6 +661,7 @@ uint64_t video_renderer_render_buffer(unsigned char* data, int *data_len, int *n
+             logger_log(logger, LOGGER_DEBUG, "*** no video renderer found");
+             return 0;
+         }
++        km_frame_received(*data_len, *ntp_time);
+         buffer = gst_buffer_new_allocate(NULL, *data_len, NULL);
+         g_assert(buffer != NULL);
+         //g_print("video latency %8.6f\n", (double) latency / SECOND_IN_NSECS);
+@@ -686,6 +695,7 @@ void video_renderer_hls_ready() {
+     GstStateChangeReturn ret;
+     if (renderer && hls_video) {
+         logger_log(logger, LOGGER_DEBUG,"video_renderer_hls_ready");
++        km_stream_end();
+         ret = gst_element_set_state (renderer->pipeline, GST_STATE_READY);
+         logger_log(logger, LOGGER_DEBUG,"pipeline_state_change_return: %s",
+                    gst_element_state_change_return_get_name(ret));
+@@ -762,6 +772,7 @@ static void video_renderer_destroy_instance(video_renderer_t *renderer) {
+             gst_object_unref (renderer->textsrc);
+             renderer->textsrc = NULL;
+         }	
++        km_detach(renderer->pipeline);
+         gst_object_unref(renderer->bus);
+         gst_object_unref(renderer->pipeline);
+ 
+@@ -782,6 +793,7 @@ static void video_renderer_destroy_instance(video_renderer_t *renderer) {
+ }
+ 
+ void video_renderer_destroy() {
++    km_stream_end();
+     for (int i = 0; i < n_renderers; i++) {
+         if (renderer_type[i]) {
+             video_renderer_destroy_instance(renderer_type[i]);
+@@ -1090,6 +1102,9 @@ int video_renderer_choose_codec_and_size (bool video_is_jpeg, bool video_is_h265
+             renderer_used = renderer_type[type_264];
+         }
+     }
++    if (renderer_used && !video_is_jpeg) {
++        km_stream_begin(renderer_used->codec, video_geometry->width_source, video_geometry->height_source);
++    }
+     if (renderer_used == NULL) {
+         return -1;
+     } else if (renderer_used == renderer) {
+diff --git a/uxplay.cpp b/uxplay.cpp
+index 86e84cc..41c769f 100644
+--- a/uxplay.cpp
++++ b/uxplay.cpp
+@@ -71,6 +71,7 @@
+ #include "lib/logger.h"
+ #include "lib/crypto.h"
+ #include "renderers/video_renderer.h"
++#include "km/km.h"
+ #include "renderers/audio_renderer.h"
+ #include "renderers/mux_renderer.h"
+ #ifdef DBUS
+@@ -683,6 +684,19 @@ static gboolean feedback_callback(gpointer loop) {
+     return TRUE;
+ }
+ 
++/* app đóng stdin hoặc gửi "quit": thoát tử tế để iPhone không còn thấy tên máy */
++static gboolean km_quit_idle(gpointer) {
++#ifdef _WIN32
++    if (!gmainloop) return TRUE;
++    relaunch_video = false;
++    g_main_loop_quit(gmainloop);
++#else
++    raise(SIGTERM);
++#endif
++    return FALSE;
++}
++extern "C" void km_request_quit(void) { g_timeout_add(50, km_quit_idle, NULL); }
++
+ static gboolean reset_callback(gpointer loop) {
+     if (reset_loop) {
+         g_main_loop_quit((GMainLoop *) loop);
+@@ -1915,6 +1929,14 @@ static void parse_arguments (int argc, char *argv[]) {
+             video_converter = "v4l2convert";
+         } else if (arg == "-fs" ) {
+             fullscreen = true;
++        } else if (arg == "-km") {
++            km_enable();
++        } else if (arg == "-kmo") {
++            /* -kmo <key> <value>: tuỳ chọn của Kín Màn */
++            if (!option_has_value(i, argc, arg, argv[i+1])) exit(1);
++            std::string km_key(argv[++i]);
++            if (!option_has_value(i, argc, arg, argv[i+1])) exit(1);
++            km_set_option(km_key.c_str(), argv[++i]);
+         } else if (arg == "-FPSdata") {
+             show_client_FPS_data = true;
+         } else if (arg == "-reset") {
+@@ -2759,6 +2781,7 @@ extern "C" void conn_init (void *cls) {
+ extern "C" void conn_destroy (void *cls) {
+     //video_renderer_update_background(-1);
+     open_connections--;
++    km_connections(open_connections);
+     LOGD("Open connections: %i", open_connections);
+     if (open_connections == 0) {
+         remote_clock_offset = 0;
+@@ -2783,6 +2806,7 @@ extern "C" void conn_reset (void *cls, int reason) {
+     switch (reason) {
+     case 1:
+         LOGI("*** ERROR lost connection with client (network problem?)");
++        km_error("lost", "");
+ 	break;
+     case 2:
+         LOGI("*** ERROR Unsupported HLS streaming source: (exit attempt to stream)");
+@@ -2817,6 +2841,7 @@ extern "C" void report_client_request(void *cls, char *deviceid, char * model, c
+         *admit = false;
+         LOGI("*** attempt to connect by blocked client (clientID %s): DENIED\n", deviceid);
+     }
++    if (*admit) km_client(name, model);
+     // Pass device model to renderer for device frame display
+     if (*admit && use_video) {
+         video_renderer_set_device_model(model, name);
+@@ -3290,7 +3315,7 @@ static int start_raop_server (unsigned short display[5], unsigned short tcp[3],
+     if (display[3]) raop_set_plist(raop, "maxFPS", (int) display[3]);
+     if (display[4]) raop_set_plist(raop, "overscanned", (int) display[4]);
+ 
+-    if (show_client_FPS_data) raop_set_plist(raop, "clientFPSdata", 1);
++    if (show_client_FPS_data) raop_set_plist(raop, "clientFPSdata", km_enabled() ? 2 : 1);
+     if (audiodelay >= 0) raop_set_plist(raop, "audio_delay_micros", audiodelay);
+     if (pin_pw == 1) raop_set_plist(raop, "pin", (int) pin);
+     if (hls_support) raop_set_plist(raop, "hls", 1);
+@@ -3425,6 +3450,7 @@ void real_main (int argc, char *argv[]) {
+ #else
+ int main (int argc, char *argv[]) {
+ #endif
++    if (argc == 2 && !strcmp(argv[1], "-km-monitors")) return km_print_monitors();
+     std::vector<char> server_hw_addr;
+     std::string config_file = "";
+ 
+@@ -3721,6 +3747,7 @@ int main (int argc, char *argv[]) {
+     } else {
+         LOGI("audio_disabled");
+     }
++    km_start();
+     if (use_video) {
+         video_renderer_init(render_logger, server_name.c_str(), videoflip, video_parser.c_str(), rtp_pipeline.c_str(),
+                             video_decoder.c_str(), video_converter.c_str(), videosink.c_str(),
+@@ -3812,6 +3839,7 @@ int main (int argc, char *argv[]) {
+         stop_dnssd();
+         cleanup();
+     }
++    km_ready(raop_port);
+     reconnect:
+     compression_type = 0;
+     close_window = new_window_closing_behavior;
+@@ -3855,6 +3883,7 @@ int main (int argc, char *argv[]) {
+ }
+  
+ static void cleanup() {
++    km_shutdown();
+     if (use_audio) {
+         audio_renderer_destroy();
+     }

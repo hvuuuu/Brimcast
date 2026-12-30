@@ -1,0 +1,187 @@
+import '@fontsource/be-vietnam-pro/400.css'
+import '@fontsource/be-vietnam-pro/500.css'
+import '@fontsource/be-vietnam-pro/600.css'
+import './style.css'
+import { type ReactNode, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Mode, Monitor, Preset, Sample, Settings, State } from '../shared/types'
+import { type Text, text } from './i18n'
+import { Stage } from './Stage'
+
+const api = window.kinman
+const MODES: Mode[] = ['auto', 'fit', 'fill', 'stretch']
+const PRESETS: Preset[] = ['auto', 'smooth', 'sharp', 'max', 'custom']
+const set = (p: Partial<Settings>): void => void api.set(p)
+
+function App() {
+  const [s, setS] = useState<State | null>(null)
+  const [sample, setSample] = useState<Sample>('video')
+  useEffect(() => { void api.get().then(setS); return api.onState(setS) }, [])
+  const lang = s?.settings.lang
+  useEffect(() => { if (lang) document.documentElement.lang = lang }, [lang])
+  if (!s) return null
+  const t = text[s.settings.lang]
+  const mon = s.monitors.find((m) => m.id === s.settings.monitor) ?? s.monitors.find((m) => m.primary) ?? s.monitors[0]
+  const da = mon ? mon.w / mon.h : 16 / 9
+  const pick = (x: Sample) => { setSample(x); if (s.demo) void api.demo(x) }
+  return (
+    <main>
+      <section className="view">
+        <Status s={s} t={t} />
+        <Stage s={s} t={t} sample={s.demo ?? sample} mode={s.settings.mode} da={da} />
+        <div className="modes" role="radiogroup">
+          {MODES.map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={s.settings.mode === m} onClick={() => set({ mode: m })}>{t.modes[m]}</button>
+          ))}
+        </div>
+        <p className="hint center">{t.modeHint[s.settings.mode]}</p>
+        {s.phase === 'streaming' && !s.demo ? <Live s={s} t={t} /> : <Idle s={s} t={t} sample={s.demo ?? sample} pick={pick} />}
+      </section>
+      <aside><Panel s={s} t={t} mon={mon} /></aside>
+    </main>
+  )
+}
+
+function Status({ s, t }: { s: State; t: Text }) {
+  return (
+    <header>
+      <h1><span className={`dot ${s.phase}`} />{t[s.phase]}{s.phase === 'streaming' && s.client && !s.demo ? <small>{s.client}</small> : null}</h1>
+      <div className="lang" role="radiogroup" aria-label="Ngôn ngữ / Language">
+        {(['vi', 'en'] as const).map((l) => (
+          <button key={l} type="button" role="radio" aria-checked={s.settings.lang === l} onClick={() => set({ lang: l })}>{l === 'vi' ? 'Tiếng Việt' : 'English'}</button>
+        ))}
+      </div>
+      {s.notice && (
+        <div className="notice" role="alert">
+          <p>{t.notices[s.notice]}</p>
+          {s.phase === 'failed'
+            ? <button type="button" onClick={() => void api.reconnect()}>{t.retry}</button>
+            : <button type="button" onClick={() => void api.dismiss()}>{t.close}</button>}
+        </div>
+      )}
+      {s.needsReconnect && s.phase === 'streaming' && (
+        <div className="notice" role="status"><p>{t.reconnectNeeded}</p><button type="button" onClick={() => void api.reconnect()}>{t.reconnect}</button></div>
+      )}
+    </header>
+  )
+}
+
+function Idle({ s, t, sample, pick }: { s: State; t: Text; sample: Sample; pick(x: Sample): void }) {
+  return (
+    <div className="idle">
+      <div className="try">
+        <label>{t.sampleLabel}
+          <select value={sample} onChange={(e) => pick(e.target.value as Sample)}>
+            {(Object.keys(t.samples) as Sample[]).map((k) => <option key={k} value={k}>{t.samples[k]}</option>)}
+          </select>
+        </label>
+        <button type="button" disabled={s.phase === 'failed'} onClick={() => void api.demo(s.demo ? null : sample)}>{s.demo ? t.stopTry : t.tryIt}</button>
+      </div>
+      {!s.demo && (
+        <>
+          <ol>{t.steps.map((x) => <li key={x}>{x}</li>)}<li><strong>{t.pick(s.settings.name)}</strong></li></ol>
+          <details><summary>{t.helpTitle}</summary><ul>{t.help.map((x) => <li key={x}>{x}</li>)}</ul></details>
+          <p className="hint">{t.drm}</p>
+        </>
+      )}
+      {s.demo && s.stats && <Live s={s} t={t} />}
+    </div>
+  )
+}
+
+const n = (v: number, d = 0): string => v.toFixed(d)
+function Live({ s, t }: { s: State; t: Text }) {
+  const x = s.stats
+  if (!x) return null
+  return (
+    <div className="live">
+      <dl>
+        <div><dt>{t.got}</dt><dd>{x.w ? `${x.w} × ${x.h}` : '–'}</dd></div>
+        <div><dt>{t.shown}</dt><dd>{n(x.shown)} fps</dd></div>
+        <div><dt>{t.rate}</dt><dd>{x.codec === 'hls' ? '–' : `${n(x.mbps, 1)} Mb/s`}</dd></div>
+        <div><dt>{t.lost}</dt><dd>{x.dropped} {t.perSec}</dd></div>
+      </dl>
+      {!s.demo && <><p className="hint">{t.still}</p><button type="button" onClick={() => void api.reconnect()}>{t.disconnect}</button></>}
+      <p className="hint">{t.keys}</p>
+    </div>
+  )
+}
+
+function Check({ on, set: change, label, hint }: { on: boolean; set(v: boolean): void; label: string; hint?: string }) {
+  return (
+    <label className="check"><input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} /><span>{label}{hint && <small>{hint}</small>}</span></label>
+  )
+}
+
+function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
+  const c = s.settings
+  const top = mon ? Math.max(mon.h, ...mon.modes.map((m) => m[1])) : 2160
+  const no4k = top < 1440
+  const tier = Math.max(no4k ? 1 : 0, c.autoTier)
+  const hint = (p: Preset): ReactNode =>
+    p === 'auto' ? t.autoHint(tier === 0 ? 2160 : 1080, tier === 2 ? 30 : 60) : no4k && (p === 'sharp' || p === 'max') ? t.no4k : t.presetHint[p]
+  const modes = mon ? [...mon.modes].sort((a, b) => b[0] * b[1] - a[0] * a[1] || b[2] - a[2]) : []
+  return (
+    <>
+      <fieldset>
+        <legend>{t.quality}</legend>
+        {PRESETS.map((p) => (
+          <label key={p} className="radio">
+            <input type="radio" name="preset" checked={c.preset === p} disabled={no4k && (p === 'sharp' || p === 'max')} onChange={() => set({ preset: p })} />
+            <span>{t.presets[p]}{hint(p) && <small>{hint(p)}</small>}</span>
+          </label>
+        ))}
+        {c.preset === 'custom' && (
+          <div className="custom">
+            <label>{t.resolution}
+              <select value={c.custom.height} onChange={(e) => set({ custom: { ...c.custom, height: Number(e.target.value) as 1080 } })}>
+                {[720, 1080, 1440, 2160].map((h) => <option key={h} value={h} disabled={h > Math.max(1080, top)}>{h === 2160 ? '4K' : `${h}p`}</option>)}
+              </select>
+            </label>
+            <label>{t.fps}
+              <select value={c.custom.fps} onChange={(e) => set({ custom: { ...c.custom, fps: Number(e.target.value) as 60 } })}>
+                {[30, 60].map((f) => <option key={f} value={f}>{f} fps</option>)}
+              </select>
+            </label>
+            <Check on={c.custom.lowLatency} set={(v) => set({ custom: { ...c.custom, lowLatency: v } })} label={t.lowLatency} hint={t.lowLatencyHint} />
+          </div>
+        )}
+      </fieldset>
+      <fieldset>
+        <legend>{t.screen}</legend>
+        <select aria-label={t.screen} value={mon?.id ?? ''} onChange={(e) => set({ monitor: e.target.value })}>
+          {s.monitors.map((m, i) => <option key={m.id} value={m.id}>{`${m.name || `${t.screen} ${i + 1}`}${m.primary ? ` (${t.primary})` : ''}`}</option>)}
+        </select>
+        <label className="field">{t.output}
+          <select value={c.display} onChange={(e) => set({ display: e.target.value })}>
+            <option value="">{t.keep(mon ? `${mon.w} × ${mon.h}, ${mon.hz} Hz` : '–')}</option>
+            {modes.map(([w, h, z]) => <option key={`${w}x${h}@${z}`} value={`${w}x${h}@${z}`}>{`${w} × ${h}, ${z} Hz`}</option>)}
+          </select>
+          <small>{t.outputHint}</small>
+        </label>
+        <Check on={c.fullscreen} set={(v) => set({ fullscreen: v })} label={t.fullscreen} />
+        <Check on={c.hud} set={(v) => set({ hud: v })} label={t.hud} />
+      </fieldset>
+      <details>
+        <summary>{t.more}</summary>
+        <Name key={c.name} value={c.name} label={t.name} />
+        <Check on={c.youtube} set={(v) => set({ youtube: v })} label={t.youtube} hint={t.youtubeHint} />
+        <Check on={c.onTop} set={(v) => set({ onTop: v })} label={t.onTop} />
+      </details>
+      <footer>
+        <span>{s.version}</span>
+        <button type="button" onClick={() => void api.openHelp('repo')}>{t.source}</button>
+        <button type="button" onClick={() => void api.openHelp('issues')}>{t.report}</button>
+      </footer>
+    </>
+  )
+}
+
+/** Chỉ lưu khi gõ xong, vì đổi tên phải khởi động lại phần nhận hình. */
+function Name({ value, label }: { value: string; label: string }) {
+  const [v, setV] = useState(value)
+  const commit = (): void => { if (v.trim() && v !== value) set({ name: v.trim() }); else setV(value) }
+  return <label className="field">{label}<input value={v} maxLength={50} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)
