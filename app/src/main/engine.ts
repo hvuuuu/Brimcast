@@ -70,7 +70,12 @@ export class Engine {
   send(cmd: string, arg = ''): void { this.child?.stdin.write(`${cmd} ${arg}\n`) }
 
   /** Tắt ngang; onExit sẽ coi là lỗi và app khởi động lại. */
-  kill(): void { this.child?.kill('SIGKILL') }
+  kill(): void {
+    const pid = this.child?.pid
+    // trên Windows phải tắt cả tiến trình con (bộ quét plugin), nếu không nó treo lại mãi
+    if (pid && process.platform === 'win32') execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => this.child?.pid === pid && this.child.kill('SIGKILL'))
+    else this.child?.kill('SIGKILL')
+  }
 
   stop(): Promise<void> { return (this.queue = this.queue.then(() => this.stopNow())) }
 

@@ -85,9 +85,9 @@ async function main(): Promise<void> {
     if (state.demo) args.push('-kmo', 'demo', samplePath(state.demo), '-as', '0')
     watch.reset()
     await engine.start(args, liveOptions(state.settings))
-    // lần đầu GStreamer phải quét plugin nên có thể lâu; quá 60 giây là treo
+    // lần đầu GStreamer phải quét plugin nên có thể lâu; quá 45 giây là treo
     clearTimeout(slowStart)
-    slowStart = setTimeout(() => { if (state.phase === 'starting') { log('engine không sẵn sàng sau 60 giây'); engine.kill() } }, 60000)
+    slowStart = setTimeout(() => { if (state.phase === 'starting') { log('engine không sẵn sàng sau 45 giây'); engine.kill() } }, 45000)
   }
 
   function onEvent(e: EngineEvent): void {
