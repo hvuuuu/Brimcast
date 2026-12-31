@@ -49,6 +49,13 @@ def bright_box(im):
     b = im.convert("L").point(lambda v: 255 if v > 40 else 0).getbbox()
     w, h = im.size
     return (0, 0, 0, 0) if not b else (b[0] / w, b[1] / h, b[2] / w, b[3] / h)
+def soon(f, t=20):
+    """Máy CI giải mã 4K H.265 bằng CPU nên chừng một giây mới lên một khung: đợi tới khi đúng, tối đa t giây."""
+    end = time.time() + t
+    while True:
+        v = f()
+        if v or time.time() > end: return v
+        time.sleep(.5)
 def shot(name):
     im = ImageGrab.grab(xdisplay=os.environ.get("DISPLAY")); im.save(out / f"{name}.png"); return im
 
@@ -85,15 +92,15 @@ for name, args, modes in CASES:
     r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 6)
     for mode, size in modes.items():
         r.send(f"mode {mode}"); time.sleep(2.5)
-        im = shot(f"{name}-{mode}"); b = bright_box(im)
         exp = expect(*size)
         if name in ("video", "film") and mode == "fit": exp = expect(1920, 884); x = (1920 - 1572) / 2 / 1920; w = exp[2] - exp[0]; exp = (exp[0] + x * w, exp[1], exp[2] - x * w, exp[3])
-        check(near(b, exp), f"{name}/{mode}: hinh o {fmt(b)}, can {fmt(exp)}, anh {im.size}")
-    scene = {"full": "game", "portrait": "portrait"}.get(name, "video"); s = r.last("stats")
-    check(s["scene"] == scene, f"nhan ra tinh huong {s['scene']}, can {scene}")
+        def look(): global im, b; im = shot(f"{name}-{mode}"); b = bright_box(im); return near(b, exp)
+        check(soon(look), f"{name}/{mode}: hinh o {fmt(b)}, can {fmt(exp)}, anh {im.size}")
+    scene = {"full": "game", "portrait": "portrait"}.get(name, "video")
+    ok = soon(lambda: r.last("stats")["scene"] == scene); s = r.last("stats"); check(ok, f"nhan ra tinh huong {s['scene']}, can {scene}")
     r.send("mode auto"); other = "video" if scene == "game" else "game"      # kiểu hình của tình huống khác không được ảnh hưởng
     r.send(f"mode-{other} stretch"); time.sleep(1.5); s = r.last("stats"); check(s["mode"] == "auto", f"kieu hinh lan sang tinh huong khac: {s['mode']}")
-    r.send(f"mode-{scene} fit"); time.sleep(1.5); s = r.last("stats"); check(s["mode"] == "fit" and s["crop"] == [0, 0, 0, 0], f"kieu hinh rieng cho {scene}: {s['mode']} {s['crop']}")
+    r.send(f"mode-{scene} fit"); ok = soon(lambda: r.last("stats")["mode"] == "fit" and r.last("stats")["crop"] == [0, 0, 0, 0]); s = r.last("stats"); check(ok, f"kieu hinh rieng cho {scene}: {s['mode']} {s['crop']}")
     s = r.last("stats"); print("  ", s, r.last("window"))
     check(r.p.poll() is None, "engine van song")
     rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s"); time.sleep(1.2)
