@@ -89,3 +89,7 @@ body.hud { background: transparent; }
 .hudbox.offer { background: var(--act); color: var(--act-ink); margin-bottom: 8px; max-width: 392px; }
 .hudbox.offer strong { font-size: 16px; }
 .hudbox strong { font-size: 21px; font-weight: 600; line-height: 1.25; }
+.hudrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.hudkeys { grid-template-columns: auto auto; gap: 6px 18px; align-content: center; }
+.hudkeys span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+kbd { min-width: 24px; padding: 1px 6px; border: 1px solid rgb(241 244 250 / .45); border-radius: 4px; font: inherit; font-weight: 600; text-align: center; }

@@ -68,6 +68,8 @@ export interface State {
   notice: Notice | null
   /** đang giật và còn hạ được: mời bấm R ngay trên hình; giá trị là mức sẽ hạ xuống */
   offer: { height: number; fps: number } | null
+  /** đang hiện hướng dẫn phím trên hình dù không bật số liệu */
+  hint: boolean
   /** tên file nhật ký vừa lưu */
   logSaved: string
   version: string

@@ -15,11 +15,19 @@ function Hud() {
   return (
     <>
     {s.offer && <div className="hudbox offer"><strong>{t.offerTitle}</strong><span>{t.offer(s.offer.height, s.offer.fps)}</span></div>}
+    <div className="hudrow">
     {s.settings.hud && <div className="hudbox">
       <strong>{Math.round(x.shown)} fps</strong>
       <span>{x.w} × {x.h}</span>
       <span>{t.modes[x.mode]}{x.codec !== 'hls' && `, ${x.mbps.toFixed(1)} Mb/s`}{x.dropped > 0 && `, ${t.lost.toLowerCase()} ${x.dropped}`}</span>
     </div>}
+    {(s.settings.hud || s.hint) && <div className="hudbox hudkeys">
+      <span><kbd>M</kbd>{t.keyMode}: {t.modes[x.mode]}</span>
+      <span><kbd>F</kbd>{t.fullscreen}</span>
+      <span><kbd>S</kbd>{t.keyStats}</span>
+      <span><kbd>Esc</kbd>{t.keyShrink}</span>
+    </div>}
+    </div>
     </>
   )
 }
