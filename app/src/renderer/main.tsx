@@ -186,6 +186,7 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         </label>
         <Check on={c.fullscreen} set={(v) => set({ fullscreen: v })} label={t.fullscreen} />
         <Check on={c.hud} set={(v) => set({ hud: v })} label={t.hud} />
+        <Check on={c.keys} set={(v) => set({ keys: v })} label={t.showKeys} hint={t.showKeysHint} />
       </fieldset>
       <details>
         <summary>{t.more}</summary>

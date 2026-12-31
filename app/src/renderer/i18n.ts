@@ -3,7 +3,7 @@ import type { Lang, Mode, Notice, Preset, Sample, Scene, Theme } from '../shared
 const vi = {
   modes: { auto: 'Tự động', fit: 'Vừa khung', fill: 'Phủ kín', stretch: 'Kéo giãn' } as Record<Mode, string>,
   modeHint: {
-    auto: 'Phủ kín màn khi xoay ngang: bỏ viền đen, cắt nhẹ mép và kéo cao thêm chút. Phim màn rộng giữ đúng tỉ lệ.',
+    auto: 'Phủ kín màn khi xoay ngang. Video bỏ viền đen, game và app hiện đủ hình và kéo cao thêm. Phim màn rộng giữ đúng tỉ lệ.',
     fit: 'Hiện đủ từng góc màn iPhone, chấp nhận viền đen.',
     fill: 'Lấp hết màn hình, phần thừa ở mép bị cắt.',
     stretch: 'Lấp hết màn hình, hình bị méo.'
@@ -46,7 +46,9 @@ const vi = {
   helpTitle: 'iPhone không thấy máy này?',
   help: ['Tắt VPN trên cả iPhone lẫn máy tính.', 'Hai máy phải chung một mạng. Wifi khách thường chặn các máy thấy nhau.', 'Nếu Windows hỏi về tường lửa, chọn cho phép.'],
   drm: 'Netflix và các app phim có bản quyền sẽ ra màn đen, do app đó chặn.',
-  keys: 'Trên cửa sổ hình: F toàn màn hình, M đổi kiểu hình cho thứ đang xem, S số liệu, Esc thu nhỏ',
+  keyMode: 'Kiểu hình', showStats: 'Hiện số liệu', hideStats: 'Ẩn số liệu', hideKeys: 'Ẩn hướng dẫn', keyShrink: 'Thu nhỏ',
+  showKeys: 'Hiện hướng dẫn phím trên hình', showKeysHint: 'Lúc hình vừa lên, khi bấm M và cạnh bảng số liệu',
+  keys: 'Trên cửa sổ hình: F toàn màn hình, M đổi kiểu hình cho thứ đang xem, S số liệu, H hướng dẫn phím, Esc thu nhỏ',
   source: 'Mã nguồn', report: 'Báo lỗi',
   check: 'Kiểm tra bản mới', checking: 'Đang kiểm tra', latest: 'Đang dùng bản mới nhất', checkFailed: 'Không kiểm tra được, thử lại',
   downloading: (v: string, p: number) => `Đang tải bản ${v}: ${p}%`,
@@ -58,7 +60,7 @@ const vi = {
 const en: typeof vi = {
   modes: { auto: 'Auto', fit: 'Fit', fill: 'Fill', stretch: 'Stretch' },
   modeHint: {
-    auto: 'Fills the screen in landscape by removing black bars, trimming the edges and stretching slightly. Widescreen films keep their shape.',
+    auto: 'Fills the screen in landscape. Videos lose their black bars, games and apps show the whole picture, stretched taller. Widescreen films keep their shape.',
     fit: 'Shows every corner of the iPhone screen, black bars included.',
     fill: 'Covers the whole screen and trims the edges.',
     stretch: 'Covers the whole screen and distorts the picture.'
@@ -101,7 +103,9 @@ const en: typeof vi = {
   helpTitle: 'iPhone can’t see this PC?',
   help: ['Turn off VPN on both the iPhone and the PC.', 'Both must be on one network. Guest wifi often hides devices from each other.', 'If Windows asks about the firewall, choose Allow.'],
   drm: 'Netflix and other protected film apps show a black picture. Those apps block mirroring.',
-  keys: 'On the picture window: F full screen, M picture mode for what’s showing, S stats, Esc shrink',
+  keyMode: 'Picture', showStats: 'Show stats', hideStats: 'Hide stats', hideKeys: 'Hide shortcuts', keyShrink: 'Shrink',
+  showKeys: 'Show shortcut keys over the picture', showKeysHint: 'When the picture starts, when you press M, and next to the stats',
+  keys: 'On the picture window: F full screen, M picture mode for what’s showing, S stats, H shortcut keys, Esc shrink',
   source: 'Source code', report: 'Report a problem',
   check: 'Check for updates', checking: 'Checking', latest: 'You have the latest version', checkFailed: 'Couldn’t check, try again',
   downloading: (v, p) => `Downloading ${v}: ${p}%`,

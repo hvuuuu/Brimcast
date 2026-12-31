@@ -52,7 +52,7 @@ Brimcast was called Kin Man up to version 0.3.0. Updating from it keeps your set
 
 | Mode | What it does |
 | --- | --- |
-| **Auto** | Fills the screen in landscape. Videos lose their black bars; games and apps are trimmed by 6% on each side and stretched about 7% in height. |
+| **Auto** | Fills the screen in landscape. Videos lose their black bars; games and apps keep every edge and are stretched to fit (about 22% taller on a 16:9 screen). |
 | **Fit** | Shows every corner of the iPhone screen, black bars included. |
 | **Fill** | Covers the whole screen and trims the edges. |
 | **Stretch** | Covers the whole screen and distorts the picture. |
@@ -66,6 +66,7 @@ These work while the picture window is active.
 | `F` | Toggle full screen |
 | `M` | Change the picture mode for what's showing |
 | `S` | Show or hide stats |
+| `H` | Show or hide the shortcut keys on the picture |
 | `R` | Reconnect at a lower quality, when Brimcast offers it |
 | `Esc` | Leave full screen |
 

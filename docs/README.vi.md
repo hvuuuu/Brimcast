@@ -16,14 +16,14 @@ Có bản mới thì app tự tải về từ Releases rồi hiện nút **Cập
 
 | Kiểu hình | Làm gì |
 |---|---|
-| Tự động | Phủ kín màn khi xoay ngang: bỏ viền đen quanh video; game và app thì cắt 6% mỗi bên rồi kéo cao thêm khoảng 7%. Phim màn rộng giữ đúng tỉ lệ |
+| Tự động | Phủ kín màn khi xoay ngang: bỏ viền đen quanh video; game và app thì hiện đủ hình, không cắt mép, kéo cao thêm khoảng 22% trên màn 16:9. Phim màn rộng giữ đúng tỉ lệ |
 | Vừa khung | Hiện đủ từng góc màn iPhone, có viền đen |
 | Phủ kín | Lấp hết màn, cắt phần thừa ở mép |
 | Kéo giãn | Lấp hết màn, hình bị méo |
 
 App nhớ kiểu hình riêng cho ba tình huống: xem video, chơi game (và dùng app), cầm dọc. Đổi lúc đang xem gì thì chỉ áp dụng cho thứ đó.
 
-Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S` số liệu, `Esc` thu nhỏ. Khi hình giật ở mức Tự động, app mời bấm `R` để kết nối lại ở mức thấp hơn.
+Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S` số liệu, `H` ẩn hoặc hiện hướng dẫn phím, `Esc` thu nhỏ. Khi hình giật ở mức Tự động, app mời bấm `R` để kết nối lại ở mức thấp hơn.
 
 **Báo lỗi** lưu nhật ký vào thư mục Tải xuống, đã lọc tên máy, tên iPhone và địa chỉ mạng. App không tự gửi gì đi.
 

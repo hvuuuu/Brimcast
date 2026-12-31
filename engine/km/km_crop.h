@@ -25,5 +25,5 @@ bool km_bars_update(km_bars_t *s, const uint8_t *y, int stride, int64_t now_ms);
 /* đang xem gì; fresh: khung vừa đổi cỡ nên xét lại từ đầu; full_since: bộ nhớ riêng của hàm, -1 lúc đầu */
 km_scene_t km_scene_for(const km_bars_t *s, km_scene_t now_in, bool fresh, int64_t now_ms, int64_t *full_since);
 /* stretch: phần còn lại được kéo cho kín màn thay vì chừa viền */
-km_rect_t km_crop_for(km_mode_t mode, int w, int h, km_rect_t bars, double display_aspect, bool *stretch);
+km_rect_t km_crop_for(km_mode_t mode, km_scene_t scene, int w, int h, km_rect_t bars, double display_aspect, bool *stretch);
 #endif

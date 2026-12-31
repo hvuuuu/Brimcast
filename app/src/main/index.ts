@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { NAME } from '../shared/brand'
-import type { Notice, Sample, Settings, State } from '../shared/types'
+import type { Notice, Sample, Scene, Settings, State } from '../shared/types'
 import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
 import { Engine } from './engine'
@@ -42,7 +42,7 @@ async function main(): Promise<void> {
 
   const state: State = {
     settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
-    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, logSaved: '', version: app.getVersion(),
+    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, logSaved: '', version: app.getVersion(),
     update: { phase: 'none', version: '', percent: 0 }
   }
   nativeTheme.themeSource = state.settings.theme      // CSS đọc qua prefers-color-scheme
@@ -87,7 +87,7 @@ async function main(): Promise<void> {
   async function start(): Promise<void> {
     if (!engine.installed) { state.phase = 'failed'; notice('engine-missing'); return }
     video = null; links = 0; clearTimeout(idle)
-    Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false }); offer(null)
+    Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false }); offer(null); hint(0); toast(null)
     push()
     const args = sessionArgs(state.settings, monitor())
     runningArgs = args.join('\n')
@@ -107,6 +107,22 @@ async function main(): Promise<void> {
     if (tier !== null) offerTimer = setTimeout(() => { offer(null); push() }, 30000)
   }
 
+  /** Nhắc phím tắt lúc hình vừa lên và mỗi khi bấm M, rồi tự ẩn cho khỏi vướng. Đang bật số liệu thì luôn hiện cạnh đó. */
+  let hintTimer: NodeJS.Timeout | undefined
+  function hint(ms: number): void {
+    clearTimeout(hintTimer)
+    state.hint = ms > 0
+    if (ms > 0) hintTimer = setTimeout(() => { state.hint = false; push() }, ms)
+  }
+
+  /** Báo kiểu hình vừa đổi, dù đổi bằng phím M hay trong app */
+  let toastTimer: NodeJS.Timeout | undefined
+  function toast(scene: Scene | null): void {
+    clearTimeout(toastTimer)
+    state.toast = scene && { scene, mode: state.settings.modes[scene] }
+    if (scene) toastTimer = setTimeout(() => { state.toast = null; push() }, 2500)
+  }
+
   let idle: NodeJS.Timeout | undefined
   let links = 0
   let ticks = 0
@@ -118,11 +134,11 @@ async function main(): Promise<void> {
       case 'connections': links = e.n; if (e.n === 0) { state.client = ''; push() } break
       case 'stream':
         clearTimeout(idle)
-        if (e.on) { state.phase = 'streaming'; crashes = 0; watch.reset(); state.notice = null; push() }
+        if (e.on) { if (state.phase !== 'streaming') hint(10000); state.phase = 'streaming'; crashes = 0; watch.reset(); state.notice = null; push() }
         // đang chuyển giữa phản chiếu và YouTube thì hình tắt chừng một giây rồi có lại, đừng vội coi là xong
         else idle = setTimeout(() => {
           if (state.phase !== 'streaming') return
-          state.phase = 'waiting'; state.stats = null; offer(null); push()
+          state.phase = 'waiting'; state.stats = null; offer(null); hint(0); toast(null); push()
           updater.resume()
           if (state.needsReconnect && !state.demo) void start()
         }, links > 0 ? 2500 : 0)
@@ -144,13 +160,21 @@ async function main(): Promise<void> {
         }
         push(); break
       }
-      case 'mode': if (state.settings.modes[e.scene] !== e.mode) { state.settings.modes[e.scene] = e.mode; save(settingsFile, state.settings) } push(); break
+      case 'mode':
+        if (state.stats) Object.assign(state.stats, { scene: e.scene, mode: e.mode })
+        // khác với cài đặt nghĩa là vừa bấm M trên hình
+        if (state.settings.modes[e.scene] !== e.mode) { state.settings.modes[e.scene] = e.mode; save(settingsFile, state.settings); toast(e.scene); hint(5000) }
+        push(); break
       case 'window':
         video = e
         if (e.visible && state.settings.fullscreen !== e.fullscreen) { state.settings.fullscreen = e.fullscreen; save(settingsFile, state.settings) }
         push(); break
       case 'key':
         if (e.key === 'stats') void apply({ hud: !state.settings.hud })
+        else if (e.key === 'keys') {      // đang hiện thì ẩn hẳn, đang ẩn thì hiện lại
+          const shown = state.settings.keys && (state.settings.hud || state.hint)
+          hint(shown ? 0 : 10000); void apply({ keys: !shown })
+        }
         else if (e.key === 'lower') { if (state.offer) { state.notice = null; void start() } }
         else { state.demo = null; void start() }      // đóng cửa sổ hình = ngắt kết nối
         break
@@ -169,6 +193,8 @@ async function main(): Promise<void> {
     state.settings = next
     nativeTheme.themeSource = next.theme
     save(settingsFile, next)
+    const now = state.stats?.scene
+    if (now && next.modes[now] !== old.modes[now]) toast(now)
     const before = liveOptions(old)
     liveOptions(next).forEach(([k, v], i) => { if (v !== before[i]![1]) engine.send(k, v) })
     if (sessionArgs(next, monitor()).join('\n') !== runningArgs) {
@@ -196,10 +222,10 @@ async function main(): Promise<void> {
   function placeHud(): void {
     if (!hud || hud.isDestroyed() || noWindow) return
     const v = video
-    if (!v?.visible || (!state.settings.hud && !state.offer) || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
+    if (!v?.visible || (!state.settings.hud && !state.offer && !(state.hint && state.settings.keys) && !state.toast) || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
     const r = { x: v.x, y: v.y, width: v.w, height: v.h }
     const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r
-    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: state.offer ? 400 : 250, height: state.offer ? 190 : 92 }
+    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: Math.round(dip.width) - 32, height: state.offer || dip.width < 1412 ? 420 : 125 }
     const c = hud.getBounds()
     if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) hud.setBounds(b)
     if (!hud.isVisible()) { hud.showInactive(); hud.setAlwaysOnTop(true, 'screen-saver') }
@@ -209,7 +235,7 @@ async function main(): Promise<void> {
   const loadPage = (w: BrowserWindow, page: string): Promise<void> =>
     process.env.ELECTRON_RENDERER_URL ? w.loadURL(`${process.env.ELECTRON_RENDERER_URL}/${page}`) : w.loadFile(join(import.meta.dirname, '../renderer', page))
 
-  hud = new BrowserWindow({ width: 250, height: 92, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: prefs })
+  hud = new BrowserWindow({ width: 960, height: 125, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: prefs })
   hud.setIgnoreMouseEvents(true)
   void loadPage(hud, 'hud.html')
 
@@ -316,6 +342,7 @@ async function main(): Promise<void> {
     await apply({ theme: 'light' }); await wait(500); await snap(win, 'app-en-light')
     res.theme = [dark, await isDark()]      // cần [true, false]
     await apply({ theme: 'system' })
+    hint(0); await apply({ hud: false }); hint(20000); push(); await wait(800); await snap(hud, 'hud-keys'); hint(0); toast('video'); push(); await wait(800); await snap(hud, 'hud-toast'); toast(null); await apply({ hud: true })
     offer(1); push(); await wait(1200); await snap(hud, 'hud-offer'); offer(null)
     state.logSaved = basename(saveLog(dir)); push(); await wait(1500); await snap(win, 'app-log-saved'); state.logSaved = ''
     // game phải dùng kiểu hình riêng, không lấy của video

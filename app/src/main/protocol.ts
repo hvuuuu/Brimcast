@@ -11,7 +11,7 @@ export type EngineEvent =
   | { ev: 'crop'; l: number; t: number; r: number; b: number }
   | { ev: 'mode'; scene: Scene; mode: Mode }
   | { ev: 'window'; visible: boolean; fullscreen: boolean; x: number; y: number; w: number; h: number }
-  | { ev: 'key'; key: 'close' | 'stats' | 'lower' }
+  | { ev: 'key'; key: 'close' | 'stats' | 'keys' | 'lower' }
   | { ev: 'report'; data: Record<string, number> }
   | { ev: 'error'; code: string; detail: string }
   | { ev: 'demo-done'; frames: number }

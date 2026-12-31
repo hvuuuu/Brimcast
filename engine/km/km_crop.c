@@ -102,7 +102,8 @@ km_scene_t km_scene_for(const km_bars_t *s, km_scene_t in, bool fresh, int64_t n
 }
 
 #define EDGE 0.06             /* Tự động được cắt tối đa 6% mỗi mép: iPhone chừa sẵn khoảng 6,5% mỗi bên cho phần tai thỏ */
-#define MAX_STRETCH 1.10      /* rồi kéo thêm tối đa 10%, chỉ với game và app */
+#define MAX_STRETCH 1.10      /* rồi kéo thêm tối đa 10%, lúc thanh điều khiển video che mất viền */
+#define GAME_STRETCH 1.25     /* game và app: không cắt gì vì nút nằm sát mép, chỉ kéo cho kín. iPhone trên màn 16:9 cần 1,22 */
 
 static void crop_to(km_rect_t *c, int cw, int ch, double da) {
     double a = (double) cw / ch;
@@ -110,7 +111,7 @@ static void crop_to(km_rect_t *c, int cw, int ch, double da) {
     else        { int x = (int) ((ch - cw / da) / 2); c->t += x; c->b += x; }
 }
 
-km_rect_t km_crop_for(km_mode_t mode, int w, int h, km_rect_t bars, double da, bool *stretch) {
+km_rect_t km_crop_for(km_mode_t mode, km_scene_t scene, int w, int h, km_rect_t bars, double da, bool *stretch) {
     const km_rect_t none = {0, 0, 0, 0};
     *stretch = mode == KM_STRETCH;
     if (mode == KM_FIT || w <= 0 || h <= 0 || da <= 0) return none;
@@ -124,8 +125,9 @@ km_rect_t km_crop_for(km_mode_t mode, int w, int h, km_rect_t bars, double da, b
         double over = a > da ? a / da : da / a;               /* cần bỏ hoặc kéo bao nhiêu lần */
         double keep = 1.0 - 2 * EDGE;
         bool whole = !bars.l && !bars.t && !bars.r && !bars.b;
-        if (over * keep <= 1.0) crop_to(&c, cw, ch, da);      /* chỉ cần cắt chút mép */
-        else if (whole && a > da && over * keep <= MAX_STRETCH) {     /* game, app tràn viền */
+        if (scene == KM_GAME && whole) *stretch = over <= GAME_STRETCH;
+        else if (over * keep <= 1.0) crop_to(&c, cw, ch, da);      /* chỉ cần cắt chút mép */
+        else if (whole && a > da && over * keep <= MAX_STRETCH) {     /* video đang hiện thanh điều khiển */
             int x = (int) (cw * EDGE); c.l += x; c.r += x; *stretch = true;
         }                                                     /* phim màn rộng: giữ nguyên */
     }

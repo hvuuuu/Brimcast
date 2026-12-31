@@ -161,7 +161,7 @@ static void set_size(km_pipe_t *p, int w, int h) {
 /* gọi khi đang giữ lock; trả về true nếu cần đặt lại videocrop */
 static bool recompute(km_pipe_t *p, km_rect_t *out, bool *stretch) {
     int w = GST_VIDEO_INFO_WIDTH(&p->info), h = GST_VIDEO_INFO_HEIGHT(&p->info);
-    km_rect_t c = km_crop_for(modes[scene], w, h, p->bars.bars, (double) p->vw / p->vh, stretch);
+    km_rect_t c = km_crop_for(modes[scene], scene, w, h, p->bars.bars, (double) p->vw / p->vh, stretch);
     if (!memcmp(&c, &p->applied, sizeof c)) return false;
     p->applied = c; *out = c;
     return true;

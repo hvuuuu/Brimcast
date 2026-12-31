@@ -22,6 +22,8 @@ export interface Settings {
   fullscreen: boolean
   onTop: boolean
   hud: boolean
+  /** hướng dẫn phím tắt trên hình */
+  keys: boolean
   youtube: boolean
 }
 
@@ -68,6 +70,10 @@ export interface State {
   notice: Notice | null
   /** đang giật và còn hạ được: mời bấm R ngay trên hình; giá trị là mức sẽ hạ xuống */
   offer: { height: number; fps: number } | null
+  /** đang hiện hướng dẫn phím trên hình dù không bật số liệu; settings.keys tắt thì không hiện */
+  hint: boolean
+  /** kiểu hình vừa đổi, báo to giữa mép trên của hình */
+  toast: { scene: Scene; mode: Mode } | null
   /** tên file nhật ký vừa lưu */
   logSaved: string
   version: string
