@@ -85,16 +85,16 @@ CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit"
 import glob
 cdb = next(iter(glob.glob(r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe")), None); print("cdb", cdb, flush=True)
 name, args, _ = CASES[4]; stalls = 0
-for i in range(10):
+for i in range(18):
     env.pop("GST_DEBUG_FILE", None); env["GST_DEBUG"] = "2"
-    if i % 2: env["GST_DEBUG"] = "2,bufferpool:5,basesink:5,videodecoder:5,d3d11*:5,videocrop:5,basetransform:5"; env["GST_DEBUG_FILE"] = str(out / f"dbg{i}.log")
+    if False: env["GST_DEBUG"] = "2,bufferpool:5,basesink:5,videodecoder:5,d3d11*:5,videocrop:5,basetransform:5"; env["GST_DEBUG_FILE"] = str(out / f"dbg{i}.log")
     r = Run(f"{name}{i}", *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
     st = lambda: [(e["decoded"], round(e["shown"]), e["waiting"]) for e in r.ev if e["ev"] == "stats"]
     stalled = r.wait(lambda r: len(st()) > 3 and all(x[0] == 0 for x in st()[-3:]), 14)
     print(f"== {i} dung={stalled}", st(), [e for e in r.ev if e["ev"] in ("crop", "mode", "video")], flush=True)
     if stalled:
         stalls += 1
-        if i % 2:
+        if False:
             L = open(env["GST_DEBUG_FILE"], encoding="utf-8", errors="replace").read().splitlines()
             print("\n".join("   | " + l[:260] for l in L[-70:]), flush=True)
         elif cdb:
