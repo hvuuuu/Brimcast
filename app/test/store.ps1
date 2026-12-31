@@ -9,9 +9,9 @@ Write-Host "Goi: $($pkg.Name) $([math]::Round($pkg.Length/1MB)) MB"
 # bản nộp lên Store không ký; bản sao này ký bằng chứng chỉ thử chỉ để cài trên máy test
 $signed = "$env:TEMP\signed.appx"; Copy-Item $pkg.FullName $signed -Force
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Brimcast Test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-Export-Certificate $cert "$env:TEMP\t.cer" | Out-Null
-Import-Certificate "$env:TEMP\t.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
-Import-Certificate "$env:TEMP\t.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+Export-Certificate -Cert $cert -FilePath "$env:TEMP\t.cer" | Out-Null
+Import-Certificate -FilePath "$env:TEMP\t.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Import-Certificate -FilePath "$env:TEMP\t.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 & $kit.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $signed; if ($LASTEXITCODE) { throw 'khong ky duoc' }
 
 # người đang dùng bản GitHub: cài đặt phải theo sang
@@ -19,7 +19,7 @@ New-Item -ItemType Directory -Force "$env:APPDATA\Brimcast-test" | Out-Null
 Set-Content "$env:APPDATA\Brimcast-test\settings.json" '{"youtube":false}'
 
 Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
-Add-AppxPackage $signed
+Add-AppxPackage -Path $signed
 $p = Get-AppxPackage *Brimcast*; if (!$p) { throw 'khong cai duoc' }
 Write-Host "Da cai: $($p.PackageFullName)"
 $want = (Get-Content "$root/app/package.json" -Raw | ConvertFrom-Json).version -split '\.'
