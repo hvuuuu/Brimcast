@@ -11,7 +11,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         b = s.encode(); self.send_response(200); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         p = self.path.split("?")[0]
-        if p.startswith(OLD):       # repo đã đổi tên: GitHub chuyển hướng tên cũ sang tên mới
+        if OLD in p:       # repo đã đổi tên: GitHub chuyển hướng tên cũ sang tên mới
             self.send_response(301); self.send_header("Location", f"http://127.0.0.1:{port}{self.path.replace(OLD, R, 1)}"); self.send_header("Content-Length", "0"); return self.end_headers()
         if p == f"{R}.atom": return self.text(ATOM, "application/atom+xml")
         if p in (f"{R}/latest", f"/api/v3/repos{R}/latest"): return self.text(json.dumps({"tag_name": TAG}), "application/json")

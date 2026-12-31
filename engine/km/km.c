@@ -42,6 +42,7 @@ static char *demo_file;
 static GMutex out_lock;
 
 /* đếm cho mỗi giây */
+static gint decoded;                     /* khung ra khỏi bộ giải mã trong giây này */
 static guint64 rx_frames, rx_bytes, last_rendered, last_dropped;
 static gint64 late_min_us = G_MAXINT64, late_sum_us; static int late_n;
 
@@ -166,6 +167,19 @@ static bool recompute(km_pipe_t *p, km_rect_t *out, bool *stretch) {
     return true;
 }
 
+/* tên bộ giải mã đang dùng, để biết máy có giải mã bằng card đồ hoạ không */
+static void decoder_name(GstElement *pipeline, char *out, gsize n) {
+    GstIterator *it = gst_bin_iterate_recurse(GST_BIN(pipeline));
+    GValue v = G_VALUE_INIT; g_strlcpy(out, "", n);
+    while (!*out && gst_iterator_next(it, &v) == GST_ITERATOR_OK) {
+        GstElementFactory *f = gst_element_get_factory(g_value_get_object(&v));
+        if (f && gst_element_factory_list_is_type(f, GST_ELEMENT_FACTORY_TYPE_DECODER | GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO)
+              && strcmp(GST_OBJECT_NAME(f), "decodebin")) g_strlcpy(out, GST_OBJECT_NAME(f), n);
+        g_value_reset(&v);
+    }
+    g_value_unset(&v); gst_iterator_free(it);
+}
+
 static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer data) {
     km_pipe_t *p = data;
     (void) pad;
@@ -185,12 +199,14 @@ static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer dat
                 if (changed) {
                     g_object_set(p->crop, "left", 0, "right", 0, "top", 0, "bottom", 0, NULL);
                     km_view_changed();
-                    km_emit("{\"ev\":\"video\",\"w\":%d,\"h\":%d,\"codec\":\"%s\"}", vi.width, vi.height, p->codec);
+                    char dec[64]; decoder_name(p->pipeline, dec, sizeof dec);
+                    km_emit("{\"ev\":\"video\",\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"decoder\":\"%s\"}", vi.width, vi.height, p->codec, dec);
                 }
             }
         }
         return GST_PAD_PROBE_OK;
     }
+    g_atomic_int_inc(&decoded);
     if (!p->have_info) return GST_PAD_PROBE_OK;
 
     gint64 now = g_get_monotonic_time();
@@ -348,7 +364,7 @@ static gboolean on_second(gpointer d) {
     if (!active) { g_mutex_unlock(&lock); return G_SOURCE_CONTINUE; }
     km_pipe_t *p = NULL;
     for (int i = 0; i < MAX_PIPES; i++) if (pipes[i].pipeline && !strcmp(pipes[i].codec, active_codec)) p = &pipes[i];
-    GstElement *sink = p && p->sink ? gst_object_ref(p->sink) : NULL;
+    GstElement *sink = p && p->sink ? gst_object_ref(p->sink) : NULL, *pl = p && strcmp(p->codec, "hls") ? gst_object_ref(p->pipeline) : NULL;
     guint64 f = rx_frames, b = rx_bytes; rx_frames = rx_bytes = 0;
     double late = late_n ? (late_sum_us / late_n - late_min_us) / 1000.0 : 0; late_sum_us = 0; late_n = 0;
     if (late_min_us != G_MAXINT64) late_min_us += 100;      /* đồng hồ hai máy trôi dần, đừng tính nhầm thành trễ */
@@ -357,6 +373,11 @@ static gboolean on_second(gpointer d) {
     const char *mn = mode_name(modes[scene]), *sn = scene_name[scene]; bool fills = p && p->fills;
     g_mutex_unlock(&lock);
 
+    /* hàng chờ trước bộ giải mã: dài dần là máy giải mã không kịp */
+    guint64 waiting = 0; GstElement *src = pl ? gst_bin_get_by_name(GST_BIN(pl), "video_source") : NULL;
+    if (src) { g_object_get(src, "current-level-buffers", &waiting, NULL); gst_object_unref(src); }
+    if (pl) gst_object_unref(pl);
+    int dec = g_atomic_int_and((guint *) &decoded, 0);
     guint64 rendered = 0, dropped = 0;
     if (sink) {
         GstStructure *st = NULL;
@@ -377,8 +398,8 @@ static gboolean on_second(gpointer d) {
     if (f > dr + 2 && f - dr > dd) dd = f - dr;
     char a[32], s[32], m[32], l[32];
     km_emit("{\"ev\":\"stats\",\"rx\":%s,\"shown\":%s,\"dropped\":%" G_GUINT64_FORMAT ",\"mbps\":%s,\"late\":%s,"
-            "\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"scene\":\"%s\",\"mode\":\"%s\",\"crop\":[%d,%d,%d,%d],\"stretch\":%s}",
-            num(a, f / dt), num(s, dr / dt), dd, num(m, b * 8 / dt / 1e6), num(l, late), w, h, active_codec, sn, mn, c.l, c.t, c.r, c.b, fills ? "true" : "false");
+            "\"decoded\":%d,\"waiting\":%" G_GUINT64_FORMAT ",\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"scene\":\"%s\",\"mode\":\"%s\",\"crop\":[%d,%d,%d,%d],\"stretch\":%s}",
+            num(a, f / dt), num(s, dr / dt), dd, num(m, b * 8 / dt / 1e6), num(l, late), dec, waiting, w, h, active_codec, sn, mn, c.l, c.t, c.r, c.b, fills ? "true" : "false");
     return G_SOURCE_CONTINUE;
 }
 
