@@ -1,6 +1,10 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { LoadWatch } from '../src/main/adapt'
 import { cleanName, effectiveTier, qualityFor, sessionArgs } from '../src/main/args'
+import { dataDir } from '../src/main/migrate'
 import { redact } from '../src/main/report'
 import { type EngineEvent, LineReader } from '../src/main/protocol'
 import { defaults, merge } from '../src/main/settings'
@@ -111,4 +115,18 @@ describe('cập nhật', () => {
     m.u.check(true); m.emit('error', new Error('mạng')); expect(m.u.state.phase).toBe('failed')
   })
   it('bản zip chỉ báo, không tải', () => { const m = make({ canInstall: false }); m.u.check(); m.emit('update-available', { version: '9.0.0' }); expect(m.calls).toEqual(['check']); expect(m.u.state.phase).toBe('available') })
+})
+
+describe('chuyển dữ liệu từ tên cũ', () => {
+  const box = (): string => mkdtempSync(join(tmpdir(), 'brimcast-'))
+  it('giữ cài đặt, đổi tên nhật ký, không còn thư mục cũ', () => {
+    const d = box(); mkdirSync(join(d, 'KinMan')); writeFileSync(join(d, 'KinMan/settings.json'), 'cũ'); writeFileSync(join(d, 'KinMan/kinman.log'), 'log')
+    const n = dataDir(d); expect(n).toBe(join(d, 'Brimcast'))
+    expect(readFileSync(join(n, 'settings.json'), 'utf8')).toBe('cũ'); expect(existsSync(join(n, 'brimcast.log'))).toBe(true); expect(existsSync(join(d, 'KinMan'))).toBe(false)
+  })
+  it('đã có dữ liệu mới thì không đụng tới', () => {
+    const d = box(); mkdirSync(join(d, 'KinMan')); writeFileSync(join(d, 'KinMan/settings.json'), 'cũ'); mkdirSync(join(d, 'Brimcast')); writeFileSync(join(d, 'Brimcast/settings.json'), 'mới')
+    expect(readFileSync(join(dataDir(d), 'settings.json'), 'utf8')).toBe('mới')
+  })
+  it('máy mới thì chỉ trả về đường dẫn', () => { const d = box(); expect(dataDir(d, '-test')).toBe(join(d, 'Brimcast-test')); expect(existsSync(join(d, 'Brimcast-test'))).toBe(false) })
 })

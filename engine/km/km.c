@@ -1,4 +1,4 @@
-/* Kín Màn – lõi điều khiển engine. GPL-3.0-or-later. */
+/* Brimcast – lõi điều khiển engine. GPL-3.0-or-later. */
 #include "km.h"
 #include <gst/video/video.h>
 #include <plist/plist.h>

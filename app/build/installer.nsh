@@ -33,7 +33,7 @@
   Pop $0
   nsExec::Exec 'netsh advfirewall firewall delete rule name="Brimcast"'
   Pop $0
-  nsExec::Exec 'netsh advfirewall firewall add rule name="Brimcast" dir=in action=allow profile=any remoteip=localsubnet program="$INSTDIR\resources\engine\bin\kinman-engine.exe"'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="Brimcast" dir=in action=allow profile=any remoteip=localsubnet program="$INSTDIR\resources\engine\bin\brimcast-engine.exe"'
   Pop $0
 !macroend
 !macro customUnInstall

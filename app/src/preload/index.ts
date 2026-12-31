@@ -16,4 +16,4 @@ const api: Api = {
     return () => { ipcRenderer.removeListener('state', h) }
   }
 }
-contextBridge.exposeInMainWorld('kinman', api)
+contextBridge.exposeInMainWorld('brimcast', api)

@@ -9,7 +9,7 @@ import { SCENE_OF } from '../shared/geometry'
 import { type Text, text } from './i18n'
 import { Stage } from './Stage'
 
-const api = window.kinman
+const api = window.brimcast
 const MODES: Mode[] = ['auto', 'fit', 'fill', 'stretch']
 const PRESETS: Preset[] = ['auto', 'smooth', 'sharp', 'max', 'custom']
 const set = (p: Partial<Settings>): void => void api.set(p)

@@ -248,7 +248,7 @@ static DWORD WINAPI run(LPVOID x) {
     if (SUCCEEDED(CoCreateInstance(&CLSID_TaskbarList, NULL, CLSCTX_INPROC_SERVER, &IID_ITaskbarList2, (void **) &taskbar))) ITaskbarList2_HrInit(taskbar);
     WNDCLASSEXW wc = {0};
     wc.cbSize = sizeof wc; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = GetModuleHandleW(NULL);
-    wc.hbrBackground = (HBRUSH) GetStockObject(BLACK_BRUSH); wc.lpszClassName = L"KinManVideo";
+    wc.hbrBackground = (HBRUSH) GetStockObject(BLACK_BRUSH); wc.lpszClassName = L"BrimcastVideo";
     wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
     hwnd = CreateWindowExW(0, wc.lpszClassName, L"Brimcast", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1280, 720, NULL, NULL, wc.hInstance, NULL);

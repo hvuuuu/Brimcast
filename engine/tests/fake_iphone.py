@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """iPhone giả: tìm máy qua mDNS, bắt tay mã hoá rồi phát một file .kmv đúng giao thức AirPlay mirroring.
-Dùng: fake_iphone.py <file.kmv> [--host IP --port N] [--name "Kín Màn"] [--seconds 10] --playfair <libplayfair.so>
+Dùng: fake_iphone.py <file.kmv> [--host IP --port N] [--name "Brimcast"] [--seconds 10] --playfair <libplayfair.so>
 Chỉ để test engine. libplayfair.so dịch từ lib/playfair của UxPlay: gcc -shared -fPIC -O2 -o libplayfair.so lib/playfair/*.c."""
 import argparse, ctypes, hashlib, os, pathlib, plistlib, socket, struct, sys, threading, time
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -204,7 +204,7 @@ class YouTube:
 bp = lambda o: plistlib.dumps(o, fmt=plistlib.FMT_BINARY)
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("file"); ap.add_argument("--host"); ap.add_argument("--port", type=int); ap.add_argument("--name", default="Kín Màn")
+    ap = argparse.ArgumentParser(); ap.add_argument("file"); ap.add_argument("--host"); ap.add_argument("--port", type=int); ap.add_argument("--name", default="Brimcast")
     ap.add_argument("--seconds", type=float, default=10); ap.add_argument("--playfair", required=True); a = ap.parse_args()
     if not a.port:
         n, (a.host, a.port) = discover(a.name); step(f"mDNS thay {n!r} o {a.host}:{a.port}")

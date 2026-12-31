@@ -9,6 +9,7 @@ import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
 import { Engine } from './engine'
 import type { EngineEvent } from './protocol'
+import { cleanOld, dataDir } from './migrate'
 import { buildReport, rotate } from './report'
 import { load, merge, save } from './settings'
 import { runInstaller, Updater } from './update'
@@ -23,15 +24,16 @@ const noWindow = !!shotDir && process.argv.includes('--no-window')
 if (shotDir) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
 // thư mục dữ liệu không dấu, để không phụ thuộc bảng mã của thư viện bên dưới
-app.setPath('userData', join(app.getPath('appData'), shotDir ? 'KinMan-test' : 'KinMan'))
+app.setPath('userData', dataDir(app.getPath('appData'), shotDir ? '-test' : ''))
 if (!app.requestSingleInstanceLock()) app.quit()
 else void app.whenReady().then(main)
 
 async function main(): Promise<void> {
   const data = app.getPath('userData')
   mkdirSync(data, { recursive: true })
+  if (app.isPackaged && process.env.LOCALAPPDATA) cleanOld(process.env.LOCALAPPDATA)
   const settingsFile = join(data, 'settings.json')
-  const logFile = join(data, 'kinman.log')
+  const logFile = join(data, 'brimcast.log')
   const header = (): string => `${NAME} ${app.getVersion()} ${new Date().toISOString()}`
   rotate(logFile, header())
   const log = (l: string): void => {
@@ -54,7 +56,7 @@ async function main(): Promise<void> {
   let slowStart: NodeJS.Timeout | undefined
 
   const engine = new Engine({
-    dir: app.isPackaged ? join(process.resourcesPath, 'engine') : (process.env.KINMAN_ENGINE_DIR ?? join(app.getAppPath(), '..', 'dist-engine')),
+    dir: app.isPackaged ? join(process.resourcesPath, 'engine') : (process.env.BRIMCAST_ENGINE_DIR ?? join(app.getAppPath(), '..', 'dist-engine')),
     registry: join(data, 'gstreamer-registry.bin'),
     lang: state.settings.lang,
     onEvent, onLog: log,

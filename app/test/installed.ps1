@@ -10,7 +10,7 @@ if (!(Test-Path "$dir\Brimcast.exe")) { throw "khong thay app trong $dir" }
 Write-Host "Da cai: $([math]::Round((Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum/1MB)) MB"
 $fw = netsh advfirewall firewall show rule name="Brimcast" verbose | Out-String
 Write-Host $fw
-if ($fw -notmatch 'kinman-engine.exe' -or $fw -notmatch 'LocalSubnet') { throw 'thieu luat tuong lua' }
+if ($fw -notmatch 'brimcast-engine.exe' -or $fw -notmatch 'LocalSubnet') { throw 'thieu luat tuong lua' }
 
 # PATH sạch để chắc chắn không mượn thư viện của máy build
 $old = $env:PATH; $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -25,18 +25,18 @@ while (!$p.HasExited -and (Get-Date) -lt $end) {
   Start-Sleep -Milliseconds 300
 }
 $alive = !$p.HasExited; if ($alive) { Stop-Process $p -Force }
-Copy-Item "$env:APPDATA\KinMan-test\kinman.log" $out -ErrorAction SilentlyContinue
+Copy-Item "$env:APPDATA\Brimcast-test\brimcast.log" $out -ErrorAction SilentlyContinue
 if ($alive) { throw 'app khong tu dong xong' }
 $r = Get-Content "$out/result.json" -Raw | ConvertFrom-Json
 $r | ConvertTo-Json -Depth 6 | Write-Host
-if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { Get-Content "$out/kinman.log" -Encoding utf8 -Tail 120 | Write-Host }
+if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { Get-Content "$out/brimcast.log" -Encoding utf8 -Tail 120 | Write-Host }
 if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { throw 'luong chinh khong chay het' }
 if (!$r.theme[0] -or $r.theme[1]) { throw 'doi sang/toi khong an' }
 if ($r.scenes.scene -ne 'game' -or $r.scenes.mode -ne 'fit' -or $r.scenes.saved.video -ne 'auto' -or $r.scenes.saved.game -ne 'fit') { throw 'kieu hinh theo tinh huong sai' }
 $rep = Get-Content (Get-ChildItem "$out/Brimcast-log-*.txt" | Select-Object -First 1) -Raw -Encoding utf8
 if ($rep -notmatch 'engine' -or $rep -match [regex]::Escape($env:COMPUTERNAME)) { throw 'nhat ky thieu hoac con lo ten may' }
 Start-Sleep 2
-if (Get-Process kinman-engine -ErrorAction SilentlyContinue) { throw 'engine con chay sau khi dong app' }
+if (Get-Process brimcast-engine -ErrorAction SilentlyContinue) { throw 'engine con chay sau khi dong app' }
 
 Start-Process "$dir\Uninstall Brimcast.exe" -ArgumentList '/S' -Wait; Start-Sleep 8
 if (Test-Path "$dir\Brimcast.exe") { throw 'go khong sach' }
@@ -56,6 +56,8 @@ Write-Host "Ban cu: $oldExe $((Get-Item $oldExe).VersionInfo.ProductVersion)"
 $yml = Get-Content "$dir\resources\app-update.yml" -Raw
 if ($yml -notmatch 'provider: github' -or $yml -notmatch 'owner: hvuuuu' -or $yml -notmatch 'repo: (kinman|Brimcast)') { throw "app-update.yml sai: $yml" }
 Set-Content "$dir\resources\app-update.yml" "provider: github`nowner: hvuuuu`nrepo: kinman`nhost: 127.0.0.1:8123`nprotocol: http`nupdaterCacheDirName: kinman-updater"
+# cài đặt của người dùng phải còn nguyên sau khi thư mục dữ liệu đổi tên
+if ($oldExe -ne $exe) { New-Item -ItemType Directory -Force "$env:APPDATA\KinMan" | Out-Null; Set-Content "$env:APPDATA\KinMan\settings.json" '{"preset":"sharp"}' }
 $web = Start-Process python -ArgumentList "`"$root/app/test/fake_github.py`"", "`"$root/app/dist`"", $new, '8123' -PassThru -WindowStyle Hidden
 try {
   Start-Process $oldExe -ArgumentList '--lang=vi', "--shot=$($out -replace '/','\')", '--update'
@@ -64,14 +66,15 @@ try {
     Start-Sleep 2
     # bản mới đã nằm đúng chỗ, tự mở lại và phần nhận hình đã chạy
     $ok = (Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -like "$new*" -and
-      (Get-Process 'Brimcast' -ErrorAction SilentlyContinue) -and (Get-Process kinman-engine -ErrorAction SilentlyContinue)
+      (Get-Process 'Brimcast' -ErrorAction SilentlyContinue) -and (Get-Process brimcast-engine -ErrorAction SilentlyContinue)
   }
 } finally { Stop-Process $web -Force }
-Copy-Item "$env:APPDATA\KinMan-test\kinman.log" "$out/update.log" -ErrorAction SilentlyContinue
+foreach ($f in 'KinMan-test\kinman.log', 'Brimcast-test\brimcast.log') { if (Test-Path "$env:APPDATA\$f") { Copy-Item "$env:APPDATA\$f" "$out/update.log" } }
 Get-Content "$out/update.log" -Encoding utf8 | Select-String 'update|Update|bộ cài|cập nhật' | Write-Host
 if (!$ok) { throw 'cap nhat trong app khong xong' }
 if ((Get-Content "$dir\resources\app-update.yml" -Raw) -notmatch 'repo: Brimcast') { throw 'ban moi chua tro sang repo Brimcast' }
 if ($oldExe -ne $exe) {
+  if ((Get-Content "$env:APPDATA\Brimcast\settings.json" -Raw) -notmatch '"preset":\s*"sharp"' -or (Test-Path "$env:APPDATA\KinMan")) { throw 'mat cai dat cu' }
   if (Test-Path $oldExe) { throw 'con sot app ten cu' }
   if ((netsh advfirewall firewall show rule name="Kin Man" | Out-String) -match 'Kin Man') { throw 'con sot luat tuong lua ten cu' }
   $links = Get-ChildItem "$env:PUBLIC\Desktop", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *.lnk | ForEach-Object BaseName

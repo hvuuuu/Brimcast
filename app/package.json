@@ -1,8 +1,8 @@
 {
-  "name": "kinman",
+  "name": "brimcast",
   "productName": "Brimcast",
   "version": "0.4.0",
-  "description": "Chiếu màn iPhone lên màn hình Windows, kín màn, miễn phí.",
+  "description": "iPhone screen mirroring for Windows that fills your monitor.",
   "author": "hvuuuu",
   "license": "GPL-3.0-or-later",
   "private": true,

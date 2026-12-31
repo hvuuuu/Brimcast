@@ -78,7 +78,7 @@ add_compile_definitions(LIBPLIST_STATIC)
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-static -static-libgcc -static-libstdc++")
 X
 
-# ---------- UxPlay + phần của Kín Màn ----------
+# ---------- UxPlay + phần của Brimcast ----------
 SRC="$W/uxplay"
 if [ ! -d "$SRC/.git" ]; then git init -q "$SRC"; git -C "$SRC" remote add origin https://github.com/FDH2/UxPlay.git; git -C "$SRC" fetch -q --depth 1 origin $UXPLAY; fi
 git -C "$SRC" checkout -q -f $UXPLAY; git -C "$SRC" clean -qfd -e build
@@ -90,8 +90,8 @@ ninja -C "$SRC/build"
 
 # ---------- đóng gói ----------
 rm -rf "$OUT"; mkdir -p "$OUT/bin" "$OUT/lib/gstreamer-1.0" "$OUT/lib/gio/modules"
-$T-strip -o "$OUT/bin/kinman-engine.exe" "$SRC/build/uxplay.exe"
-if $T-objdump -d "$OUT/bin/kinman-engine.exe" | grep -qE '%[yz]mm|\s(andn|shlx|shrx|sarx|mulx|rorx|bzhi) '; then echo "engine có lệnh chỉ CPU mới chạy được"; exit 1; fi
+$T-strip -o "$OUT/bin/brimcast-engine.exe" "$SRC/build/uxplay.exe"
+if $T-objdump -d "$OUT/bin/brimcast-engine.exe" | grep -qE '%[yz]mm|\s(andn|shlx|shrx|sarx|mulx|rorx|bzhi) '; then echo "engine có lệnh chỉ CPU mới chạy được"; exit 1; fi
 cp "$W/gst/libexec/gstreamer-1.0/gst-plugin-scanner.exe" "$OUT/bin/"
 # nhận hình, giải mã, hiện hình, tiếng, và YouTube (HLS)
 for n in coreelements app typefindfunctions playback videoparsersbad videoconvertscale videocrop videorate d3d11 libav \

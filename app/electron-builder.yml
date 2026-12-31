@@ -1,5 +1,4 @@
-# giữ nguyên appId dù đã đổi tên: bộ cài dựa vào nó để nhận ra bản cũ
-appId: io.github.hvuuuu.kinman
+appId: io.github.hvuuuu.brimcast
 productName: Brimcast
 copyright: GPL-3.0-or-later
 directories: { output: dist, buildResources: build }
@@ -16,6 +15,8 @@ win:
   target: [{ target: nsis, arch: x64 }, { target: zip, arch: x64 }]
 publish: { provider: github, owner: hvuuuu, repo: Brimcast }
 nsis:
+  # mã nhận ra bản đã cài, sinh từ appId của bản 0.3.0 trở về trước. Đổi là bản cũ không cập nhật lên được nữa
+  guid: f243dc8e-a560-593d-b0ae-bb38cfb306c5
   oneClick: false
   perMachine: true
   # trang chọn thư mục nằm trong installer.nsh, chỉ hiện ở lần cài đầu

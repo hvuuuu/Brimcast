@@ -8,7 +8,7 @@ import { text } from './i18n'
 
 function Hud() {
   const [s, setS] = useState<State | null>(null)
-  useEffect(() => { void window.kinman.get().then(setS); return window.kinman.onState(setS) }, [])
+  useEffect(() => { void window.brimcast.get().then(setS); return window.brimcast.onState(setS) }, [])
   if (!s?.stats) return null
   const x = s.stats
   const t = text[s.settings.lang]
