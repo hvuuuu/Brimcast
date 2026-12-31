@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { LoadWatch } from '../src/main/adapt'
 import { cleanName, effectiveTier, qualityFor, sessionArgs } from '../src/main/args'
-import { dataDir } from '../src/main/migrate'
+import { dataDir, storeDir } from '../src/main/migrate'
 import { redact } from '../src/main/report'
 import { type EngineEvent, LineReader } from '../src/main/protocol'
 import { defaults, merge } from '../src/main/settings'
@@ -129,6 +129,12 @@ describe('chuyển dữ liệu từ tên cũ', () => {
   it('đã có dữ liệu mới thì không đụng tới', () => {
     const d = box(); mkdirSync(join(d, 'KinMan')); writeFileSync(join(d, 'KinMan/settings.json'), 'cũ'); mkdirSync(join(d, 'Brimcast')); writeFileSync(join(d, 'Brimcast/settings.json'), 'mới')
     expect(readFileSync(join(dataDir(d), 'settings.json'), 'utf8')).toBe('mới')
+  })
+  it('bản Store chép cài đặt bản GitHub một lần, không đụng tới thư mục của bản đó', () => {
+    const d = box(); mkdirSync(join(d, 'Brimcast')); writeFileSync(join(d, 'Brimcast/settings.json'), 'a')
+    const s = storeDir(d); expect(s).toBe(join(d, 'Brimcast-Store')); expect(readFileSync(join(s, 'settings.json'), 'utf8')).toBe('a')
+    writeFileSync(join(d, 'Brimcast/settings.json'), 'b'); expect(readFileSync(join(storeDir(d), 'settings.json'), 'utf8')).toBe('a')
+    expect(storeDir(box())).toMatch(/Brimcast-Store$/)
   })
   it('máy mới thì chỉ trả về đường dẫn', () => { const d = box(); expect(dataDir(d, '-test')).toBe(join(d, 'Brimcast-test')); expect(existsSync(join(d, 'Brimcast-test'))).toBe(false) })
 })

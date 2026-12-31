@@ -19,6 +19,18 @@ export function dataDir(appData: string, suffix = ''): string {
   return dir
 }
 
+/**
+ * Thư mục dữ liệu của bản Microsoft Store. Phải khác tên với bản GitHub: Windows cho gói Store đọc thấy AppData thật
+ * nhưng ghi sang chỗ riêng, dùng chung tên thì hai bên lẫn vào nhau. Lần đầu chạy thì chép cài đặt của bản GitHub sang.
+ */
+export function storeDir(appData: string, suffix = ''): string {
+  const dir = join(appData, `Brimcast-Store${suffix}`), to = join(dir, 'settings.json')
+  if (existsSync(to)) return dir
+  const from = ['Brimcast', OLD_DATA].map((n) => join(appData, n + suffix, 'settings.json')).find((f) => existsSync(f))
+  if (from) try { mkdirSync(dir, { recursive: true }); copyFileSync(from, to) } catch { /* dùng cài đặt mặc định */ }
+  return dir
+}
+
 /** Bộ cài cũ đã tải về nằm ở đây, hơn trăm MB. Đang bị giữ thì lần mở sau xoá tiếp. */
 export function cleanOld(localAppData: string): void {
   rm(join(localAppData, OLD_CACHE), { recursive: true, force: true }, () => { /* để lần sau */ })

@@ -201,7 +201,7 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
       </details>
       <footer>
         <span>{s.version}</span>
-        <Check4Update s={s} t={t} />
+        {!s.store && <Check4Update s={s} t={t} />}
         <button type="button" onClick={() => void api.openHelp('repo')}>{t.source}</button>
         <button type="button" onClick={() => void api.saveLog()}>{t.report}</button>
       </footer>
@@ -215,7 +215,7 @@ function Check4Update({ s, t }: { s: State; t: Text }) {
   if (phase === 'latest') return <span>{t.latest}</span>
   if (phase === 'downloading') return <span>{t.downloading(version, percent)}</span>
   if (phase !== 'none' && phase !== 'failed') return null
-  return <button type="button" onClick={() => void api.update()}>{phase === 'failed' ? t.checkFailed : t.check}</button>
+  return <button type="button" className="check" onClick={() => void api.update()}>{phase === 'failed' ? t.checkFailed : t.check}</button>
 }
 
 /** Chỉ lưu khi gõ xong, vì đổi tên phải khởi động lại phần nhận hình. */
