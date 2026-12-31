@@ -70,6 +70,8 @@ export interface State {
   offer: { height: number; fps: number } | null
   /** đang hiện hướng dẫn phím trên hình dù không bật số liệu */
   hint: boolean
+  /** kiểu hình vừa đổi, báo to giữa mép trên của hình */
+  toast: { scene: Scene; mode: Mode } | null
   /** tên file nhật ký vừa lưu */
   logSaved: string
   version: string
