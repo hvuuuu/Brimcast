@@ -51,6 +51,15 @@ int main(void) {
     /* iPhone dọc: Fill không được cắt mất gần hết hình */
     c = km_crop_for(KM_FILL, 498, 1080, (km_rect_t) {0,0,0,0}, da, &st); OK(!c.l && !c.t, "doc bi cat");
     c = km_crop_for(KM_AUTO, 498, 1080, (km_rect_t) {0,0,0,0}, da, &st); OK(!c.l && !c.t && !st, "auto doc bi cat");
+    /* tình huống: video có viền, game tràn màn, cầm dọc */
+    int64_t since = -1; km_bars_reset(&s, W, H);
+    OK(km_scene_for(&s, KM_PORTRAIT, true, 0, &since) == KM_GAME, "tran man phai la game");
+    s.bars.l = s.bars.r = 213; OK(km_scene_for(&s, KM_GAME, false, 1000, &since) == KM_VIDEO, "co vien phai la video");
+    s.bars.l = s.bars.r = 0;                         /* thanh điều khiển hiện lên */
+    OK(km_scene_for(&s, KM_VIDEO, false, 2000, &since) == KM_VIDEO && km_scene_for(&s, KM_VIDEO, false, 8000, &since) == KM_VIDEO, "doi sang game qua som");
+    OK(km_scene_for(&s, KM_VIDEO, false, 9100, &since) == KM_GAME, "khong nhan ra game");
+    OK(km_scene_for(&s, KM_VIDEO, true, 9200, &since) == KM_GAME, "khung moi phai xet lai ngay");
+    km_bars_reset(&s, 498, 1080); OK(km_scene_for(&s, KM_VIDEO, false, 0, &since) == KM_PORTRAIT, "doc");
     printf(fails ? "%d loi\n" : "crop: dat het\n", fails);
     return fails != 0;
 }

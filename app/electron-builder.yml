@@ -1,5 +1,5 @@
-appId: io.github.hvuuuu.kinman
-productName: Kin Man
+appId: io.github.hvuuuu.brimcast
+productName: Brimcast
 copyright: GPL-3.0-or-later
 directories: { output: dist, buildResources: build }
 files: [out/**, package.json]
@@ -10,16 +10,18 @@ extraResources:
   - { from: ../LICENSE, to: LICENSE.txt }
   - { from: ../THIRD-PARTY.md, to: THIRD-PARTY.md }
 win:
-  artifactName: KinMan-Portable-${version}.${ext}
+  artifactName: Brimcast-Portable-${version}.${ext}
   icon: build/icon.ico
   target: [{ target: nsis, arch: x64 }, { target: zip, arch: x64 }]
-publish: { provider: github, owner: hvuuuu, repo: kinman }
+publish: { provider: github, owner: hvuuuu, repo: Brimcast }
 nsis:
+  # mã nhận ra bản đã cài, sinh từ appId của bản 0.3.0 trở về trước. Đổi là bản cũ không cập nhật lên được nữa
+  guid: f243dc8e-a560-593d-b0ae-bb38cfb306c5
   oneClick: false
   perMachine: true
   # trang chọn thư mục nằm trong installer.nsh, chỉ hiện ở lần cài đầu
   allowToChangeInstallationDirectory: false
   installerLanguages: [vi_VN, en_US]
-  shortcutName: Kín Màn
-  artifactName: KinMan-Setup-${version}.${ext}
+  shortcutName: Brimcast
+  artifactName: Brimcast-Setup-${version}.${ext}
   include: build/installer.nsh

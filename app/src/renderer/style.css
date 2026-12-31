@@ -49,6 +49,8 @@ button:disabled { opacity: .5; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .phone, .picture { transition: none; } }
 figcaption { text-align: center; margin-top: 8px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
+.scene { text-align: center; margin: 0 0 8px; font-weight: 500; }
+.acts { display: flex; gap: 8px; flex: none; }
 .modes { display: grid; grid-template-columns: repeat(4, 1fr); width: min(100%, 470px); margin: 0 auto; }
 .modes button { border-radius: 0; margin-left: -1px; padding: 9px 4px; background: var(--panel); }
 .modes button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; } .modes button:last-child { border-radius: 0 4px 4px 0; }
@@ -84,4 +86,6 @@ footer button { border: 0; padding: 0; text-decoration: underline; text-underlin
 
 body.hud { background: transparent; }
 .hudbox { display: inline-grid; padding: 8px 14px 9px; background: rgb(11 19 34 / .82); color: #f1f4fa; border-radius: 4px; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 500; line-height: 1.4; }
+.hudbox.offer { background: var(--act); color: var(--act-ink); margin-bottom: 8px; max-width: 392px; }
+.hudbox.offer strong { font-size: 16px; }
 .hudbox strong { font-size: 21px; font-weight: 600; line-height: 1.25; }

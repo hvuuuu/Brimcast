@@ -1,4 +1,4 @@
-/* Kín Màn – lõi điều khiển engine. GPL-3.0-or-later. */
+/* Brimcast – lõi điều khiển engine. GPL-3.0-or-later. */
 #include "km.h"
 #include <gst/video/video.h>
 #include <plist/plist.h>
@@ -17,7 +17,7 @@ typedef struct {
     GstElement *pipeline, *crop, *scale, *size, *sink;
     int vw, vh;              /* cỡ khung nhìn đang dùng */
     int nw, nh; gint64 nsince;   /* cỡ mới, chờ ổn định rồi mới đổi */
-    bool stretched, fills;
+    bool stretched, fills, fresh;   /* fresh: vừa đổi cỡ khung, chưa xét tình huống */
     GstPad *pad;
     gulong probe;
     char codec[8];
@@ -26,25 +26,31 @@ typedef struct {
     km_bars_t bars;
     km_rect_t applied;
     gint64 last_scan_us;
+    gint64 full_since_ms;    /* hết viền từ lúc nào, -1: đang có viền */
 } km_pipe_t;
 
 #define MAX_PIPES 4
 static GMutex lock;                      /* bảo vệ mọi biến bên dưới */
 static km_pipe_t pipes[MAX_PIPES];
 static bool enabled, active, started, demo_loop = true;
-static km_mode_t mode = KM_AUTO;
+/* mỗi tình huống nhớ một kiểu hình riêng */
+static km_mode_t modes[KM_SCENES];
+static km_scene_t scene = KM_GAME;
 static gint view_dirty = 1;
 static char active_codec[8];
 static char *demo_file;
 static GMutex out_lock;
 
 /* đếm cho mỗi giây */
+static gint decoded;                     /* khung ra khỏi bộ giải mã trong giây này */
 static guint64 rx_frames, rx_bytes, last_rendered, last_dropped;
 static gint64 late_min_us = G_MAXINT64, late_sum_us; static int late_n;
 
 static const char *mode_name(km_mode_t m) {
     return m == KM_FIT ? "fit" : m == KM_FILL ? "fill" : m == KM_STRETCH ? "stretch" : "auto";
 }
+
+static const char *const scene_name[KM_SCENES] = { "video", "game", "portrait" };
 
 /* ---------- xuất JSON ---------- */
 void km_json_escape(const char *in, char *out, size_t n) {
@@ -82,28 +88,45 @@ static const char *num(char *buf, double v) { return g_ascii_formatd(buf, 32, "%
 void km_enable(void) { enabled = true; }
 bool km_enabled(void) { return enabled; }
 
-static bool set_mode(const char *v) {
-    km_mode_t m;
-    if (!strcmp(v, "auto")) m = KM_AUTO; else if (!strcmp(v, "fit")) m = KM_FIT;
-    else if (!strcmp(v, "fill")) m = KM_FILL; else if (!strcmp(v, "stretch")) m = KM_STRETCH;
+static bool parse_mode(const char *v, km_mode_t *m) {
+    if (!strcmp(v, "auto")) *m = KM_AUTO; else if (!strcmp(v, "fit")) *m = KM_FIT;
+    else if (!strcmp(v, "fill")) *m = KM_FILL; else if (!strcmp(v, "stretch")) *m = KM_STRETCH;
     else return false;
-    g_mutex_lock(&lock);
-    mode = m;
-    GstElement *hls = NULL;
-    for (int i = 0; i < MAX_PIPES; i++) if (pipes[i].sink && !strcmp(pipes[i].codec, "hls")) hls = gst_object_ref(pipes[i].sink);
-    g_mutex_unlock(&lock);
-    if (hls) { g_object_set(hls, "force-aspect-ratio", (gboolean) (m != KM_STRETCH), NULL); gst_object_unref(hls); }
-    km_view_changed();
-    km_emit("{\"ev\":\"mode\",\"mode\":\"%s\"}", mode_name(m));
     return true;
 }
+/* áp dụng kiểu hình của tình huống hiện tại và báo cho app; gọi khi không giữ lock */
+static void mode_changed(void) {
+    g_mutex_lock(&lock);
+    km_scene_t sc = scene; km_mode_t m = modes[sc];
+    GstElement *hls = NULL;
+    for (int i = 0; i < MAX_PIPES && !hls; i++) if (pipes[i].sink && !strcmp(pipes[i].codec, "hls")) hls = gst_object_ref(pipes[i].sink);
+    km_mode_t hm = modes[KM_VIDEO];
+    g_mutex_unlock(&lock);
+    if (hls) { g_object_set(hls, "force-aspect-ratio", (gboolean) (hm != KM_STRETCH), NULL); gst_object_unref(hls); }
+    km_view_changed();
+    km_emit("{\"ev\":\"mode\",\"scene\":\"%s\",\"mode\":\"%s\"}", scene_name[sc], mode_name(m));
+}
+/* sc = KM_SCENES: đặt cho mọi tình huống */
+static bool set_mode(km_scene_t sc, const char *v) {
+    km_mode_t m;
+    if (!parse_mode(v, &m)) return false;
+    g_mutex_lock(&lock);
+    for (int i = 0; i < KM_SCENES; i++) if (sc == KM_SCENES || sc == (km_scene_t) i) modes[i] = m;
+    bool now = sc == KM_SCENES || sc == scene;
+    g_mutex_unlock(&lock);
+    if (now) mode_changed();
+    return true;
+}
+/* phím M: chỉ đổi cho tình huống đang xem */
 void km_cycle_mode(void) {
-    static const char *next[] = { "fit", "fill", "stretch", "auto" };   /* auto→fit→fill→stretch→auto */
-    g_mutex_lock(&lock); km_mode_t m = mode; g_mutex_unlock(&lock);
-    set_mode(next[m]);
+    static const km_mode_t next[] = { KM_FIT, KM_FILL, KM_STRETCH, KM_AUTO };   /* auto→fit→fill→stretch→auto */
+    g_mutex_lock(&lock); modes[scene] = next[modes[scene]]; g_mutex_unlock(&lock);
+    mode_changed();
 }
 bool km_set_option(const char *k, const char *v) {
-    if (!strcmp(k, "mode")) return set_mode(v);
+    if (!strcmp(k, "mode")) return set_mode(KM_SCENES, v);
+    for (int i = 0; i < KM_SCENES; i++)
+        if (!strncmp(k, "mode-", 5) && !strcmp(k + 5, scene_name[i])) return set_mode((km_scene_t) i, v);
     if (!strcmp(k, "demo")) { g_free(demo_file); demo_file = g_strdup(v); return true; }
     if (!strcmp(k, "demo-once")) { demo_loop = false; return true; }
     km_window_command(k, v);
@@ -138,10 +161,23 @@ static void set_size(km_pipe_t *p, int w, int h) {
 /* gọi khi đang giữ lock; trả về true nếu cần đặt lại videocrop */
 static bool recompute(km_pipe_t *p, km_rect_t *out, bool *stretch) {
     int w = GST_VIDEO_INFO_WIDTH(&p->info), h = GST_VIDEO_INFO_HEIGHT(&p->info);
-    km_rect_t c = km_crop_for(mode, w, h, p->bars.bars, (double) p->vw / p->vh, stretch);
+    km_rect_t c = km_crop_for(modes[scene], w, h, p->bars.bars, (double) p->vw / p->vh, stretch);
     if (!memcmp(&c, &p->applied, sizeof c)) return false;
     p->applied = c; *out = c;
     return true;
+}
+
+/* tên bộ giải mã đang dùng, để biết máy có giải mã bằng card đồ hoạ không */
+static void decoder_name(GstElement *pipeline, char *out, gsize n) {
+    GstIterator *it = gst_bin_iterate_recurse(GST_BIN(pipeline));
+    GValue v = G_VALUE_INIT; g_strlcpy(out, "", n);
+    while (!*out && gst_iterator_next(it, &v) == GST_ITERATOR_OK) {
+        GstElementFactory *f = gst_element_get_factory(g_value_get_object(&v));
+        if (f && gst_element_factory_list_is_type(f, GST_ELEMENT_FACTORY_TYPE_DECODER | GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO)
+              && strcmp(GST_OBJECT_NAME(f), "decodebin")) g_strlcpy(out, GST_OBJECT_NAME(f), n);
+        g_value_reset(&v);
+    }
+    g_value_unset(&v); gst_iterator_free(it);
 }
 
 static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer data) {
@@ -156,19 +192,21 @@ static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer dat
                 g_mutex_lock(&lock);
                 bool changed = !p->have_info || vi.width != p->info.width || vi.height != p->info.height;
                 p->info = vi; p->have_info = true;
-                if (changed) km_bars_reset(&p->bars, vi.width, vi.height);
+                if (changed) { km_bars_reset(&p->bars, vi.width, vi.height); p->fresh = true; p->full_since_ms = -1; }
                 /* bỏ vùng cắt cũ trước khi khung cỡ mới đi qua */
                 if (changed) memset(&p->applied, 0, sizeof p->applied);
                 g_mutex_unlock(&lock);
                 if (changed) {
                     g_object_set(p->crop, "left", 0, "right", 0, "top", 0, "bottom", 0, NULL);
                     km_view_changed();
-                    km_emit("{\"ev\":\"video\",\"w\":%d,\"h\":%d,\"codec\":\"%s\"}", vi.width, vi.height, p->codec);
+                    char dec[64]; decoder_name(p->pipeline, dec, sizeof dec);
+                    km_emit("{\"ev\":\"video\",\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"decoder\":\"%s\"}", vi.width, vi.height, p->codec, dec);
                 }
             }
         }
         return GST_PAD_PROBE_OK;
     }
+    g_atomic_int_inc(&decoded);
     if (!p->have_info) return GST_PAD_PROBE_OK;
 
     gint64 now = g_get_monotonic_time();
@@ -184,6 +222,14 @@ static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer dat
             gst_video_frame_unmap(&f);
         }
     }
+    g_mutex_lock(&lock);
+    bool turned = false;
+    if (!strcmp(p->codec, active_codec)) {
+        km_scene_t sc = km_scene_for(&p->bars, scene, p->fresh, now / 1000, &p->full_since_ms);
+        p->fresh = false; turned = sc != scene; scene = sc;
+    }
+    g_mutex_unlock(&lock);
+    if (turned) { mode_changed(); dirty = true; }
     int vw, vh; km_window_size(&vw, &vh);
     if (vw != p->vw || vh != p->vh) {
         if (vw != p->nw || vh != p->nh) { p->nw = vw; p->nh = vh; p->nsince = now; }
@@ -204,6 +250,19 @@ static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer dat
     return GST_PAD_PROBE_OK;
 }
 
+/* Máy giải mã không kịp thì sink báo ngược lên "đang trễ X", bộ giải mã bỏ mọi khung trong 2X tới. X cứ lớn dần
+ * nên cuối cùng không còn khung nào ra: hình đứng hẳn, đổi kiểu hình cũng không ăn. Trễ ít thì để bỏ bớt cho kịp;
+ * trễ nhiều thì chặn lời báo, khung nào giải mã xong vẫn đi tiếp và sink hiện ít nhất mỗi giây một khung. */
+#define MAX_LATE (100 * GST_MSECOND)
+static GstPadProbeReturn on_qos(GstPad *pad, GstPadProbeInfo *pi, gpointer d) {
+    (void) pad; (void) d;
+    GstEvent *e = GST_PAD_PROBE_INFO_EVENT(pi);
+    if (GST_EVENT_TYPE(e) != GST_EVENT_QOS) return GST_PAD_PROBE_OK;
+    GstClockTimeDiff diff;
+    gst_event_parse_qos(e, NULL, NULL, &diff, NULL);
+    return diff > (GstClockTimeDiff) MAX_LATE ? GST_PAD_PROBE_DROP : GST_PAD_PROBE_OK;
+}
+
 static GstElement *find_sink(GstElement *pipeline) {
     GstIterator *it = gst_bin_iterate_sinks(GST_BIN(pipeline));
     GValue v = G_VALUE_INIT; GstElement *r = NULL;
@@ -222,9 +281,13 @@ void km_attach(GstElement *pipeline, const char *codec) {
     if (!p) return;
     if (!strcmp(codec, "hls")) {
         g_object_get(pipeline, "video-sink", &p->sink, NULL);
+        g_mutex_lock(&lock); bool keep = modes[KM_VIDEO] != KM_STRETCH; g_mutex_unlock(&lock);
+        if (p->sink) g_object_set(p->sink, "force-aspect-ratio", (gboolean) keep, NULL);
         return;
     }
     p->sink = find_sink(pipeline);
+    GstPad *sp = p->sink ? gst_element_get_static_pad(p->sink, "sink") : NULL;
+    if (sp) { gst_pad_add_probe(sp, GST_PAD_PROBE_TYPE_EVENT_UPSTREAM, on_qos, NULL, NULL); gst_object_unref(sp); }   /* mất theo sink */
     p->crop = gst_bin_get_by_name(GST_BIN(pipeline), "km_crop");
     p->scale = gst_bin_get_by_name(GST_BIN(pipeline), "km_scale");
     p->size = gst_bin_get_by_name(GST_BIN(pipeline), "km_size");
@@ -264,10 +327,14 @@ void km_stream_begin(const char *codec, int w, int h) {
     g_mutex_lock(&lock);
     bool was = active; active = true;
     g_strlcpy(active_codec, codec, sizeof active_codec);
+    bool hls_scene = !strcmp(codec, "hls") && scene != KM_VIDEO;     /* phát thẳng luôn là video */
+    if (hls_scene) scene = KM_VIDEO;
+    if (strcmp(codec, "hls")) for (int i = 0; i < MAX_PIPES; i++) pipes[i].fresh = true;
     if (!was) { rx_frames = rx_bytes = last_rendered = last_dropped = 0; late_min_us = G_MAXINT64; late_sum_us = 0; late_n = 0; }
     g_mutex_unlock(&lock);
     g_atomic_int_inc(&hide_turn);
     km_view_changed();
+    if (hls_scene) mode_changed();
     if (!was) { km_emit("{\"ev\":\"stream\",\"on\":true,\"codec\":\"%s\",\"w\":%d,\"h\":%d}", codec, w, h); km_window_show(true); }
 }
 void km_stream_end(void) {
@@ -297,15 +364,20 @@ static gboolean on_second(gpointer d) {
     if (!active) { g_mutex_unlock(&lock); return G_SOURCE_CONTINUE; }
     km_pipe_t *p = NULL;
     for (int i = 0; i < MAX_PIPES; i++) if (pipes[i].pipeline && !strcmp(pipes[i].codec, active_codec)) p = &pipes[i];
-    GstElement *sink = p && p->sink ? gst_object_ref(p->sink) : NULL;
+    GstElement *sink = p && p->sink ? gst_object_ref(p->sink) : NULL, *pl = p && strcmp(p->codec, "hls") ? gst_object_ref(p->pipeline) : NULL;
     guint64 f = rx_frames, b = rx_bytes; rx_frames = rx_bytes = 0;
     double late = late_n ? (late_sum_us / late_n - late_min_us) / 1000.0 : 0; late_sum_us = 0; late_n = 0;
     if (late_min_us != G_MAXINT64) late_min_us += 100;      /* đồng hồ hai máy trôi dần, đừng tính nhầm thành trễ */
     km_rect_t c = {0, 0, 0, 0}; int w = 0, h = 0;
     if (p) { c = p->applied; if (p->have_info) { w = p->info.width; h = p->info.height; } }
-    const char *mn = mode_name(mode); bool fills = p && p->fills;
+    const char *mn = mode_name(modes[scene]), *sn = scene_name[scene]; bool fills = p && p->fills;
     g_mutex_unlock(&lock);
 
+    /* hàng chờ trước bộ giải mã: dài dần là máy giải mã không kịp */
+    guint64 waiting = 0; GstElement *src = pl ? gst_bin_get_by_name(GST_BIN(pl), "video_source") : NULL;
+    if (src) { g_object_get(src, "current-level-buffers", &waiting, NULL); gst_object_unref(src); }
+    if (pl) gst_object_unref(pl);
+    int dec = g_atomic_int_and((guint *) &decoded, 0);
     guint64 rendered = 0, dropped = 0;
     if (sink) {
         GstStructure *st = NULL;
@@ -326,8 +398,8 @@ static gboolean on_second(gpointer d) {
     if (f > dr + 2 && f - dr > dd) dd = f - dr;
     char a[32], s[32], m[32], l[32];
     km_emit("{\"ev\":\"stats\",\"rx\":%s,\"shown\":%s,\"dropped\":%" G_GUINT64_FORMAT ",\"mbps\":%s,\"late\":%s,"
-            "\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"mode\":\"%s\",\"crop\":[%d,%d,%d,%d],\"stretch\":%s}",
-            num(a, f / dt), num(s, dr / dt), dd, num(m, b * 8 / dt / 1e6), num(l, late), w, h, active_codec, mn, c.l, c.t, c.r, c.b, fills ? "true" : "false");
+            "\"decoded\":%d,\"waiting\":%" G_GUINT64_FORMAT ",\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"scene\":\"%s\",\"mode\":\"%s\",\"crop\":[%d,%d,%d,%d],\"stretch\":%s}",
+            num(a, f / dt), num(s, dr / dt), dd, num(m, b * 8 / dt / 1e6), num(l, late), dec, waiting, w, h, active_codec, sn, mn, c.l, c.t, c.r, c.b, fills ? "true" : "false");
     return G_SOURCE_CONTINUE;
 }
 

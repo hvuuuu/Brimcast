@@ -1,4 +1,4 @@
-/* Kín Màn – phần nối giữa UxPlay và app. GPL-3.0-or-later.
+/* Brimcast – phần nối giữa UxPlay và app. GPL-3.0-or-later.
  * App điều khiển engine qua stdin (mỗi dòng một lệnh), engine báo lại qua stdout
  * bằng các dòng "@KM {json}". */
 #ifndef KM_H

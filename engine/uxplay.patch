@@ -348,7 +348,7 @@ index 86e84cc..6514e79 100644
  static int64_t audio_delay_aac = 0;
  static bool relaunch_video = false;
 -static bool reset_loop = false;
-+/* Kín Màn: các luồng mạng đặt những cờ này bất cứ lúc nào, kể cả khi main thread đang dựng lại renderer.
++/* Brimcast: các luồng mạng đặt những cờ này bất cứ lúc nào, kể cả khi main thread đang dựng lại renderer.
 + * main_loop() không được xoá chúng lúc bắt đầu, nếu không lệnh vừa tới sẽ mất. */
 +static std::atomic<bool> reset_loop{false};
 +static std::atomic<int> km_switching{0};        /* 1: đang dựng lại renderer, 2: đang ngắt kết nối */
@@ -408,7 +408,7 @@ index 86e84cc..6514e79 100644
 +        } else if (arg == "-km") {
 +            km_enable();
 +        } else if (arg == "-kmo") {
-+            /* -kmo <key> <value>: tuỳ chọn của Kín Màn */
++            /* -kmo <key> <value>: tuỳ chọn của Brimcast */
 +            if (!option_has_value(i, argc, arg, argv[i+1])) exit(1);
 +            std::string km_key(argv[++i]);
 +            if (!option_has_value(i, argc, arg, argv[i+1])) exit(1);

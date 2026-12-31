@@ -4,11 +4,12 @@ import '@fontsource/be-vietnam-pro/600.css'
 import './style.css'
 import { type ReactNode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { Mode, Monitor, Preset, Sample, Settings, State, Theme } from '../shared/types'
+import type { Mode, Monitor, Preset, Sample, Scene, Settings, State, Theme } from '../shared/types'
+import { SCENE_OF } from '../shared/geometry'
 import { type Text, text } from './i18n'
 import { Stage } from './Stage'
 
-const api = window.kinman
+const api = window.brimcast
 const MODES: Mode[] = ['auto', 'fit', 'fill', 'stretch']
 const PRESETS: Preset[] = ['auto', 'smooth', 'sharp', 'max', 'custom']
 const set = (p: Partial<Settings>): void => void api.set(p)
@@ -24,17 +25,21 @@ function App() {
   const mon = s.monitors.find((m) => m.id === s.settings.monitor) ?? s.monitors.find((m) => m.primary) ?? s.monitors[0]
   const da = mon ? mon.w / mon.h : 16 / 9
   const pick = (x: Sample) => { setSample(x); if (s.demo) void api.demo(x) }
+  // đang chiếu thật thì sửa cho thứ đang xem, còn lại sửa cho mẫu đang chọn
+  const scene: Scene = s.phase === 'streaming' && !s.demo && s.stats?.scene ? s.stats.scene : SCENE_OF[s.demo ?? sample]
+  const mode = s.settings.modes[scene]
   return (
     <main>
       <section className="view">
         <Status s={s} t={t} />
-        <Stage s={s} t={t} sample={s.demo ?? sample} mode={s.settings.mode} da={da} />
-        <div className="modes" role="radiogroup">
+        <Stage s={s} t={t} sample={s.demo ?? sample} mode={mode} da={da} />
+        <p className="scene" id="scene">{t.sceneLabel[scene]}</p>
+        <div className="modes" role="radiogroup" aria-labelledby="scene">
           {MODES.map((m) => (
-            <button key={m} type="button" role="radio" aria-checked={s.settings.mode === m} onClick={() => set({ mode: m })}>{t.modes[m]}</button>
+            <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => set({ modes: { ...s.settings.modes, [scene]: m } })}>{t.modes[m]}</button>
           ))}
         </div>
-        <p className="hint center">{t.modeHint[s.settings.mode]}</p>
+        <p className="hint center">{t.modeHint[mode]}</p>
         {s.phase === 'streaming' && !s.demo ? <Live s={s} t={t} /> : <Idle s={s} t={t} sample={s.demo ?? sample} pick={pick} />}
       </section>
       <aside><Panel s={s} t={t} mon={mon} /></aside>
@@ -55,8 +60,14 @@ function Status({ s, t }: { s: State; t: Text }) {
         <div className="notice" role="alert">
           <p>{t.notices[s.notice]}</p>
           {s.phase === 'failed'
-            ? <button type="button" onClick={() => void api.reconnect()}>{t.retry}</button>
+            ? <span className="acts"><button type="button" onClick={() => void api.saveLog()}>{t.saveLog}</button><button type="button" onClick={() => void api.reconnect()}>{t.retry}</button></span>
             : <button type="button" onClick={() => void api.dismiss()}>{t.close}</button>}
+        </div>
+      )}
+      {s.logSaved && (
+        <div className="notice" role="status">
+          <p>{t.logSaved(s.logSaved)}</p>
+          <span className="acts"><button type="button" onClick={() => void api.openHelp('issues')}>{t.openIssue}</button><button type="button" onClick={() => void api.dismiss()}>{t.close}</button></span>
         </div>
       )}
       <UpdateNotice s={s} t={t} />
@@ -191,7 +202,7 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         <span>{s.version}</span>
         <Check4Update s={s} t={t} />
         <button type="button" onClick={() => void api.openHelp('repo')}>{t.source}</button>
-        <button type="button" onClick={() => void api.openHelp('issues')}>{t.report}</button>
+        <button type="button" onClick={() => void api.saveLog()}>{t.report}</button>
       </footer>
     </>
   )

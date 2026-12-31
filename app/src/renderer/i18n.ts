@@ -1,4 +1,4 @@
-import type { Lang, Mode, Notice, Preset, Sample, Theme } from '../shared/types'
+import type { Lang, Mode, Notice, Preset, Sample, Scene, Theme } from '../shared/types'
 
 const vi = {
   modes: { auto: 'Tự động', fit: 'Vừa khung', fill: 'Phủ kín', stretch: 'Kéo giãn' } as Record<Mode, string>,
@@ -8,10 +8,11 @@ const vi = {
     fill: 'Lấp hết màn hình, phần thừa ở mép bị cắt.',
     stretch: 'Lấp hết màn hình, hình bị méo.'
   } as Record<Mode, string>,
+  sceneLabel: { video: 'Kiểu hình khi xem video', game: 'Kiểu hình khi chơi game và dùng app', portrait: 'Kiểu hình khi cầm dọc' } as Record<Scene, string>,
   quality: 'Chất lượng',
   presets: { auto: 'Tự động', smooth: 'Mượt', sharp: 'Nét', max: 'Tối đa', custom: 'Tự chỉnh' } as Record<Preset, string>,
   presetHint: { smooth: '1080p, 60 fps, ít trễ. Hợp chơi game', sharp: '4K, 30 fps. Hợp đọc, xem ảnh', max: '4K, 60 fps. Cần wifi khỏe', custom: '' },
-  autoHint: (h: number, f: number) => `Đang xin ${h === 2160 ? '4K' : `${h}p`}, ${f} fps. Không theo kịp thì tự hạ`,
+  autoHint: (h: number, f: number) => `Đang xin ${h === 2160 ? '4K' : `${h}p`}, ${f} fps. Không theo kịp thì lần sau tự hạ`,
   no4k: 'Màn này không tới 4K',
   resolution: 'Độ phân giải', fps: 'Khung hình', lowLatency: 'Giảm trễ', lowLatencyHint: 'Hiện khung ngay khi nhận, tiếng có thể lệch chút',
   screen: 'Màn hình', output: 'Chế độ màn', keep: (m: string) => `Giữ nguyên (${m})`, primary: 'chính',
@@ -35,13 +36,17 @@ const vi = {
     lost: 'Mất kết nối với iPhone. Kiểm tra wifi rồi chiếu lại.',
     'display-mode': 'Màn không nhận chế độ vừa chọn, đã giữ nguyên chế độ cũ.',
     'engine-missing': 'Thiếu phần nhận hình trong thư mục cài đặt. Cài lại app là được.',
-    'engine-crash': 'Phần nhận hình bị tắt nhiều lần. Bấm Thử lại, nếu vẫn lỗi thì báo giúp kèm file nhật ký %APPDATA%\\KinMan\\kinman.log.'
+    'engine-crash': 'Phần nhận hình bị tắt nhiều lần. Bấm Thử lại, nếu vẫn lỗi thì lưu nhật ký rồi báo giúp.',
+    'log-failed': 'Không lưu được nhật ký vào thư mục Tải xuống.'
   } as Record<Notice, string>,
+  saveLog: 'Lưu nhật ký', openIssue: 'Mở trang báo lỗi',
+  logSaved: (f: string) => `Đã lưu ${f} vào thư mục Tải xuống, chưa gửi đi đâu. Tên máy, tên iPhone và địa chỉ mạng đã được lọc bỏ. Kéo file này vào trang báo lỗi (trang công khai) để gửi.`,
+  offerTitle: 'Hình đang giật', offer: (h: number, f: number) => `Bấm R để hạ xuống ${h}p, ${f} fps. Sau đó bấm Phản chiếu màn hình lại trên iPhone.`,
   retry: 'Thử lại', close: 'Đóng',
   helpTitle: 'iPhone không thấy máy này?',
   help: ['Tắt VPN trên cả iPhone lẫn máy tính.', 'Hai máy phải chung một mạng. Wifi khách thường chặn các máy thấy nhau.', 'Nếu Windows hỏi về tường lửa, chọn cho phép.'],
   drm: 'Netflix và các app phim có bản quyền sẽ ra màn đen, do app đó chặn.',
-  keys: 'Trên cửa sổ hình: F toàn màn hình, M đổi kiểu hình, S số liệu, Esc thu nhỏ',
+  keys: 'Trên cửa sổ hình: F toàn màn hình, M đổi kiểu hình cho thứ đang xem, S số liệu, Esc thu nhỏ',
   source: 'Mã nguồn', report: 'Báo lỗi',
   check: 'Kiểm tra bản mới', checking: 'Đang kiểm tra', latest: 'Đang dùng bản mới nhất', checkFailed: 'Không kiểm tra được, thử lại',
   downloading: (v: string, p: number) => `Đang tải bản ${v}: ${p}%`,
@@ -58,10 +63,11 @@ const en: typeof vi = {
     fill: 'Covers the whole screen and trims the edges.',
     stretch: 'Covers the whole screen and distorts the picture.'
   },
+  sceneLabel: { video: 'Picture for videos', game: 'Picture for games and apps', portrait: 'Picture when upright' },
   quality: 'Quality',
   presets: { auto: 'Auto', smooth: 'Smooth', sharp: 'Sharp', max: 'Maximum', custom: 'Custom' },
   presetHint: { smooth: '1080p, 60 fps, low delay. Good for games', sharp: '4K, 30 fps. Good for reading and photos', max: '4K, 60 fps. Needs strong wifi', custom: '' },
-  autoHint: (h, f) => `Asking for ${h === 2160 ? '4K' : `${h}p`}, ${f} fps. Steps down if it can’t keep up`,
+  autoHint: (h, f) => `Asking for ${h === 2160 ? '4K' : `${h}p`}, ${f} fps. Steps down next time if it can’t keep up`,
   no4k: 'This screen doesn’t reach 4K',
   resolution: 'Resolution', fps: 'Frame rate', lowLatency: 'Low delay', lowLatencyHint: 'Shows frames as they arrive; sound may drift slightly',
   screen: 'Screen', output: 'Display mode', keep: (m) => `Leave as is (${m})`, primary: 'main',
@@ -85,13 +91,17 @@ const en: typeof vi = {
     lost: 'Lost the iPhone. Check the wifi and mirror again.',
     'display-mode': 'The screen refused that mode, so it was left unchanged.',
     'engine-missing': 'The receiver is missing from the install folder. Reinstall the app to fix it.',
-    'engine-crash': 'The receiver keeps stopping. Choose Try again; if it still fails, report it with the log file %APPDATA%\\KinMan\\kinman.log.'
+    'engine-crash': 'The receiver keeps stopping. Choose Try again; if it still fails, save the log and report it.',
+    'log-failed': 'Couldn’t save the log to your Downloads folder.'
   },
+  saveLog: 'Save log', openIssue: 'Open report page',
+  logSaved: (f) => `Saved ${f} to your Downloads folder. Nothing was sent. PC name, iPhone name and network addresses were removed. Drag the file into the report page (it is public) to send it.`,
+  offerTitle: 'The picture is stuttering', offer: (h, f) => `Press R to step down to ${h}p, ${f} fps, then start Screen Mirroring again on the iPhone.`,
   retry: 'Try again', close: 'Close',
   helpTitle: 'iPhone can’t see this PC?',
   help: ['Turn off VPN on both the iPhone and the PC.', 'Both must be on one network. Guest wifi often hides devices from each other.', 'If Windows asks about the firewall, choose Allow.'],
   drm: 'Netflix and other protected film apps show a black picture. Those apps block mirroring.',
-  keys: 'On the picture window: F full screen, M picture mode, S stats, Esc shrink',
+  keys: 'On the picture window: F full screen, M picture mode for what’s showing, S stats, Esc shrink',
   source: 'Source code', report: 'Report a problem',
   check: 'Check for updates', checking: 'Checking', latest: 'You have the latest version', checkFailed: 'Couldn’t check, try again',
   downloading: (v, p) => `Downloading ${v}: ${p}%`,

@@ -1,4 +1,6 @@
 export type Mode = 'auto' | 'fit' | 'fill' | 'stretch'
+/** đang xem gì: hình có viền đen, tràn màn, hay cầm dọc. Mỗi loại nhớ một kiểu hình riêng */
+export type Scene = 'video' | 'game' | 'portrait'
 export type Preset = 'auto' | 'smooth' | 'sharp' | 'max' | 'custom'
 export type Lang = 'vi' | 'en'
 export type Theme = 'system' | 'light' | 'dark'
@@ -8,7 +10,7 @@ export interface Settings {
   lang: Lang
   theme: Theme
   name: string
-  mode: Mode
+  modes: Record<Scene, Mode>
   preset: Preset
   /** mức mà preset Tự động đang dùng: 0 = 4K60, 1 = 1080p60, 2 = 1080p30 */
   autoTier: number
@@ -44,6 +46,7 @@ export interface Stats {
   w: number
   h: number
   codec: string
+  scene: Scene
   mode: Mode
   crop: [number, number, number, number]
   /** hình đang được kéo cho kín màn */
@@ -63,6 +66,10 @@ export interface State {
   /** đã đổi thông số cần kết nối lại mới có tác dụng */
   needsReconnect: boolean
   notice: Notice | null
+  /** đang giật và còn hạ được: mời bấm R ngay trên hình; giá trị là mức sẽ hạ xuống */
+  offer: { height: number; fps: number } | null
+  /** tên file nhật ký vừa lưu */
+  logSaved: string
   version: string
   update: Update
 }
@@ -73,7 +80,7 @@ export interface Update {
   percent: number
 }
 
-export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash'
+export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash' | 'log-failed'
 
 export interface Api {
   get(): Promise<State>
@@ -81,6 +88,8 @@ export interface Api {
   demo(sample: Sample | null): Promise<void>
   reconnect(): Promise<void>
   dismiss(): Promise<void>
+  /** lưu nhật ký đã lọc thông tin riêng vào thư mục Tải xuống; không gửi đi đâu */
+  saveLog(): Promise<void>
   openHelp(what: 'repo' | 'issues'): Promise<void>
   /** kiểm tra, cài, hoặc mở trang tải, tuỳ đang ở bước nào */
   update(): Promise<void>

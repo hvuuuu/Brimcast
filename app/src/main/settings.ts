@@ -1,9 +1,10 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import type { Lang, Settings } from '../shared/types'
+import { NAME, OLD_NAME } from '../shared/brand'
+import type { Lang, Mode, Settings } from '../shared/types'
 
 export function defaults(lang: Lang): Settings {
   return {
-    lang, theme: 'system', name: 'Kín Màn', mode: 'auto', preset: 'auto', autoTier: 0,
+    lang, theme: 'system', name: NAME, modes: { video: 'auto', game: 'auto', portrait: 'auto' }, preset: 'auto', autoTier: 0,
     custom: { height: 1080, fps: 60, lowLatency: false },
     monitor: '', display: '', fullscreen: true, onTop: false, hud: false, youtube: true
   }
@@ -13,14 +14,19 @@ export function defaults(lang: Lang): Settings {
 export function merge(base: Settings, raw: unknown): Settings {
   if (!raw || typeof raw !== 'object') return base
   const r = raw as Record<string, unknown>
-  const out = { ...base, custom: { ...base.custom } }
+  const out = { ...base, custom: { ...base.custom }, modes: { ...base.modes } }
   const oneOf = <T>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d)
   out.lang = oneOf(r.lang, ['vi', 'en'] as const, base.lang)
   out.theme = oneOf(r.theme, ['system', 'light', 'dark'] as const, base.theme)
-  out.mode = oneOf(r.mode, ['auto', 'fit', 'fill', 'stretch'] as const, base.mode)
+  const MODES: readonly Mode[] = ['auto', 'fit', 'fill', 'stretch']
+  // bản 0.3.0 trở về trước chỉ có một kiểu hình chung
+  const own = (r.modes && typeof r.modes === 'object' ? r.modes : { video: r.mode, game: r.mode, portrait: r.mode }) as Record<string, unknown>
+  for (const k of ['video', 'game', 'portrait'] as const) out.modes[k] = oneOf(own[k], MODES, base.modes[k])
   out.preset = oneOf(r.preset, ['auto', 'smooth', 'sharp', 'max', 'custom'] as const, base.preset)
   out.autoTier = oneOf(r.autoTier, [0, 1, 2] as const, base.autoTier as 0)
   if (typeof r.name === 'string') out.name = r.name.slice(0, 60)
+  // người dùng không tự đặt tên thì đổi theo tên mới
+  if (out.name === OLD_NAME || out.name.startsWith(`${OLD_NAME} (`)) out.name = NAME + out.name.slice(OLD_NAME.length)
   if (typeof r.monitor === 'string' && /^(\\\\\.\\DISPLAY\d+)?$/.test(r.monitor)) out.monitor = r.monitor
   if (typeof r.display === 'string' && /^(\d{3,5}x\d{3,5}@\d{2,3})?$/.test(r.display)) out.display = r.display
   for (const k of ['fullscreen', 'onTop', 'hud', 'youtube'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean

@@ -13,7 +13,7 @@ export class Engine {
 
   constructor(private o: EngineOptions) {}
 
-  get exe(): string { return join(this.o.dir, 'bin', process.platform === 'win32' ? 'kinman-engine.exe' : 'kinman-engine') }
+  get exe(): string { return join(this.o.dir, 'bin', process.platform === 'win32' ? 'brimcast-engine.exe' : 'brimcast-engine') }
   get installed(): boolean { return existsSync(this.exe) }
 
   private env(): NodeJS.ProcessEnv {

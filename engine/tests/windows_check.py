@@ -1,19 +1,19 @@
 """Chạy engine đã đóng gói trên Windows (hoặc Wine), chụp màn hình và đo vùng có hình.
 Dùng: python windows_check.py <thư mục engine> <thư mục samples> <thư mục kết quả>
-Trên Linux: đặt KINMAN_WINE là lệnh gọi wine, và DISPLAY."""
+Trên Linux: đặt BRIMCAST_WINE là lệnh gọi wine, và DISPLAY."""
 import json, os, pathlib, queue, subprocess, sys, threading, time
 from PIL import ImageGrab
 
 eng, samples, out = (pathlib.Path(p).resolve() for p in sys.argv[1:4])
 out.mkdir(parents=True, exist_ok=True)
-WINE = os.environ.get("KINMAN_WINE")
+WINE = os.environ.get("BRIMCAST_WINE")
 W32 = (lambda p: "Z:" + str(p).replace("/", "\\")) if WINE else str       # đường dẫn kiểu Windows
 plug = W32(eng / "lib/gstreamer-1.0")
 env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("GST_", "GIO_", "MSYS", "MINGW"))}
 if not WINE: win = os.environ["SystemRoot"]; env["PATH"] = rf"{win}\System32;{win}"
 env.update(LANG="vi_VN.UTF-8", GST_PLUGIN_PATH=plug, GST_PLUGIN_SYSTEM_PATH=plug, GST_PLUGIN_SCANNER=W32(eng / "bin/gst-plugin-scanner.exe"),
            GST_REGISTRY=W32(out / "registry.bin"), GIO_MODULE_DIR=W32(eng / "lib/gio/modules"), GST_DEBUG="2", GST_DEBUG_NO_COLOR="1")
-exe = ([WINE] if WINE else []) + [str(eng / "bin/kinman-engine.exe")]
+exe = ([WINE] if WINE else []) + [str(eng / "bin/brimcast-engine.exe")]
 NOWIN = {} if WINE else {"creationflags": 0x08000000}
 fails = []
 def check(ok, msg):
@@ -23,7 +23,7 @@ def check(ok, msg):
 class Run:
     def __init__(self, name, *args):
         self.log = open(out / f"{name}.log", "w", encoding="utf-8"); self.ev = []; self.q = queue.Queue()
-        self.p = subprocess.Popen([*exe, "-km", "-n", "Kín Màn thử", "-nh", "-vs", "d3d11videosink", "-FPSdata", *args], stdin=subprocess.PIPE,
+        self.p = subprocess.Popen([*exe, "-km", "-n", "Brimcast thử", "-nh", "-vs", "d3d11videosink", "-FPSdata", *args], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=eng / "bin", **NOWIN)
         threading.Thread(target=self.read, daemon=True).start()
     def read(self):
@@ -96,6 +96,12 @@ for name, args, modes in CASES:
         if name in ("video", "film") and mode == "fit": exp = expect(1920, 884); x = (1920 - 1572) / 2 / 1920; w = exp[2] - exp[0]; exp = (exp[0] + x * w, exp[1], exp[2] - x * w, exp[3])
         def look(): global im, b; im = shot(f"{name}-{mode}"); b = bright_box(im); return near(b, exp)
         check(soon(look), f"{name}/{mode}: hinh o {fmt(b)}, can {fmt(exp)}, anh {im.size}")
+    scene = {"full": "game", "portrait": "portrait"}.get(name, "video")
+    ok = soon(lambda: r.last("stats")["scene"] == scene); s = r.last("stats"); check(ok, f"nhan ra tinh huong {s['scene']}, can {scene}")
+    r.send("mode auto"); other = "video" if scene == "game" else "game"      # kiểu hình của tình huống khác không được ảnh hưởng
+    r.send(f"mode-{other} stretch"); time.sleep(1.5); s = r.last("stats"); check(s["mode"] == "auto", f"kieu hinh lan sang tinh huong khac: {s['mode']}")
+    r.send(f"mode-{scene} fit"); ok = soon(lambda: r.last("stats")["mode"] == "fit" and r.last("stats")["crop"] == [0, 0, 0, 0]); s = r.last("stats"); check(ok, f"kieu hinh rieng cho {scene}: {s['mode']} {s['crop']}")
+    if not ok: print("  ", r.last("video"), "\n   moi giay (giai ma, hien, cho):", [(e["decoded"], round(e["shown"]), e["waiting"]) for e in r.ev if e["ev"] == "stats"], "\n" + "\n".join("   | " + l[:250] for l in (out / f"{name}.log").read_text("utf-8", "replace").splitlines() if not l.startswith("@KM"))[-6000:], flush=True)
     s = r.last("stats"); print("  ", s, r.last("window"))
     check(r.p.poll() is None, "engine van song")
     rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s"); time.sleep(1.2)

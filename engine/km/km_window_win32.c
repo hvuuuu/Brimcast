@@ -221,6 +221,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case 'F': case VK_F11: set_fullscreen(!fullscreen); return 0;
         case VK_ESCAPE: set_fullscreen(false); return 0;
         case 'M': km_cycle_mode(); return 0;
+        case 'R': km_emit("{\"ev\":\"key\",\"key\":\"lower\"}"); return 0;    /* app chỉ nhận khi đang mời hạ mức */
         case 'S': km_emit("{\"ev\":\"key\",\"key\":\"stats\"}"); return 0;
         }
         break;
@@ -247,10 +248,10 @@ static DWORD WINAPI run(LPVOID x) {
     if (SUCCEEDED(CoCreateInstance(&CLSID_TaskbarList, NULL, CLSCTX_INPROC_SERVER, &IID_ITaskbarList2, (void **) &taskbar))) ITaskbarList2_HrInit(taskbar);
     WNDCLASSEXW wc = {0};
     wc.cbSize = sizeof wc; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = GetModuleHandleW(NULL);
-    wc.hbrBackground = (HBRUSH) GetStockObject(BLACK_BRUSH); wc.lpszClassName = L"KinManVideo";
+    wc.hbrBackground = (HBRUSH) GetStockObject(BLACK_BRUSH); wc.lpszClassName = L"BrimcastVideo";
     wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
-    hwnd = CreateWindowExW(0, wc.lpszClassName, L"K\x00EDn M\x00E0n", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1280, 720, NULL, NULL, wc.hInstance, NULL);
+    hwnd = CreateWindowExW(0, wc.lpszClassName, L"Brimcast", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1280, 720, NULL, NULL, wc.hInstance, NULL);
     predict();
     SetEvent(ready);
     MSG m;

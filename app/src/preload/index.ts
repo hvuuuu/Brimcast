@@ -7,6 +7,7 @@ const api: Api = {
   demo: (s) => ipcRenderer.invoke('demo', s),
   reconnect: () => ipcRenderer.invoke('reconnect'),
   dismiss: () => ipcRenderer.invoke('dismiss'),
+  saveLog: () => ipcRenderer.invoke('save-log'),
   openHelp: (w) => ipcRenderer.invoke('help', w),
   update: () => ipcRenderer.invoke('update'),
   onState: (fn) => {
@@ -15,4 +16,4 @@ const api: Api = {
     return () => { ipcRenderer.removeListener('state', h) }
   }
 }
-contextBridge.exposeInMainWorld('kinman', api)
+contextBridge.exposeInMainWorld('brimcast', api)

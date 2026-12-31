@@ -1,6 +1,11 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { LoadWatch } from '../src/main/adapt'
 import { cleanName, effectiveTier, qualityFor, sessionArgs } from '../src/main/args'
+import { dataDir } from '../src/main/migrate'
+import { redact } from '../src/main/report'
 import { type EngineEvent, LineReader } from '../src/main/protocol'
 import { defaults, merge } from '../src/main/settings'
 import { coverage, cropFor, place, SAMPLES } from '../src/shared/geometry'
@@ -9,7 +14,7 @@ import type { Monitor, Stats } from '../src/shared/types'
 
 const mon = (h: number): Monitor => ({ id: '\\\\.\\DISPLAY1', name: '', primary: true, x: 0, y: 0, w: (h * 16) / 9, h, hz: 60, modes: [[(h * 16) / 9, h, 60]] })
 const da = 16 / 9
-const st = (p: Partial<Stats> = {}): Stats => ({ rx: 60, shown: 60, dropped: 0, mbps: 20, late: 5, w: 1920, h: 884, codec: 'h264', mode: 'auto', crop: [0, 0, 0, 0], stretch: false, ...p })
+const st = (p: Partial<Stats> = {}): Stats => ({ rx: 60, shown: 60, dropped: 0, mbps: 20, late: 5, w: 1920, h: 884, codec: 'h264', scene: 'game', mode: 'auto', crop: [0, 0, 0, 0], stretch: false, ...p })
 
 describe('preset', () => {
   it('4K dùng H.265, 1080p thì không', () => {
@@ -24,7 +29,7 @@ describe('preset', () => {
     expect(qualityFor({ ...s, autoTier: 2 }, mon(2160))).toMatchObject({ height: 1080, fps: 30 })
   })
   it('tên không thể bị hiểu thành tham số', () => {
-    expect(cleanName('-hls')).toBe('hls'); expect(cleanName('  ')).toBe('Kín Màn')
+    expect(cleanName('-hls')).toBe('hls'); expect(cleanName('  ')).toBe('Brimcast')
     expect(new TextEncoder().encode(cleanName('ế'.repeat(60))).length).toBeLessThanOrEqual(50)
   })
 })
@@ -53,9 +58,23 @@ it('đọc stdout bị cắt giữa dòng và bỏ qua dòng hỏng', () => {
 })
 
 it('file cài đặt hỏng không làm sai kiểu', () => {
-  const m = merge(defaults('vi'), { mode: 'x', preset: 'max', custom: { height: 9999, fps: 30 }, display: '1;rm', monitor: 'C:', hud: 'yes', theme: 'hồng' })
-  expect(m).toMatchObject({ mode: 'auto', preset: 'max', custom: { height: 1080, fps: 30 }, display: '', monitor: '', hud: false, theme: 'system' })
+  const m = merge(defaults('vi'), { modes: { game: 'fit', video: 'x' }, preset: 'max', custom: { height: 9999, fps: 30 }, display: '1;rm', monitor: 'C:', hud: 'yes', theme: 'hồng' })
+  expect(m).toMatchObject({ modes: { video: 'auto', game: 'fit', portrait: 'auto' }, preset: 'max', custom: { height: 1080, fps: 30 }, display: '', monitor: '', hud: false, theme: 'system' })
+  // tên mặc định đổi theo tên mới, tên tự đặt thì giữ
+  expect(merge(defaults('vi'), { name: 'Kín Màn (MAY-AN)' }).name).toBe('Brimcast (MAY-AN)'); expect(merge(defaults('vi'), { name: 'Phòng khách' }).name).toBe('Phòng khách')
+  // nâng từ 0.3.0: một kiểu hình chung thành ba
+  expect(merge(defaults('vi'), { mode: 'fill' }).modes).toEqual({ video: 'fill', game: 'fill', portrait: 'fill' })
   expect(merge(defaults('vi'), { theme: 'dark' }).theme).toBe('dark')
+})
+
+it('nhật ký gửi đi không còn thông tin riêng, vẫn đọc được lỗi', () => {
+  const t = redact([
+    '07:11:44.123 engine exit -1073741819 (bất ngờ)',
+    '@ {"ev":"client","name":"iPhone của \\"An\\"","model":"iPhone17,2"}', 'Accepted IPv4 client 192.168.1.23, fe80::1c2d:3e4f:aabb:1 deviceID A1:B2:C3:D4:E5:F6',
+    'request from iPhone của "An"', 'location = https://r3.googlevideo.com/play?ip=1.2.3.4&id=abc', 'C:\\Users\\An Nguyen\\AppData\\x.dll', '-n Brimcast (MAY-AN) pk 0123456789abcdef0123456789abcdef'
+  ].join('\n'), ['MAY-AN'])
+  for (const s of ['của', 'Nguyen', '192.168', 'fe80', 'A1:B2', 'id=abc', '1.2.3.4', 'MAY-AN', '0123456789abcdef']) expect(t).not.toContain(s)
+  for (const s of ['07:11:44.123 engine exit -1073741819', 'iPhone17,2', 'r3.googlevideo.com', 'x.dll']) expect(t).toContain(s)
 })
 
 describe('hình minh hoạ khớp với engine', () => {
@@ -96,4 +115,18 @@ describe('cập nhật', () => {
     m.u.check(true); m.emit('error', new Error('mạng')); expect(m.u.state.phase).toBe('failed')
   })
   it('bản zip chỉ báo, không tải', () => { const m = make({ canInstall: false }); m.u.check(); m.emit('update-available', { version: '9.0.0' }); expect(m.calls).toEqual(['check']); expect(m.u.state.phase).toBe('available') })
+})
+
+describe('chuyển dữ liệu từ tên cũ', () => {
+  const box = (): string => mkdtempSync(join(tmpdir(), 'brimcast-'))
+  it('giữ cài đặt, đổi tên nhật ký, không còn thư mục cũ', () => {
+    const d = box(); mkdirSync(join(d, 'KinMan')); writeFileSync(join(d, 'KinMan/settings.json'), 'cũ'); writeFileSync(join(d, 'KinMan/kinman.log'), 'log')
+    const n = dataDir(d); expect(n).toBe(join(d, 'Brimcast'))
+    expect(readFileSync(join(n, 'settings.json'), 'utf8')).toBe('cũ'); expect(existsSync(join(n, 'brimcast.log'))).toBe(true); expect(existsSync(join(d, 'KinMan'))).toBe(false)
+  })
+  it('đã có dữ liệu mới thì không đụng tới', () => {
+    const d = box(); mkdirSync(join(d, 'KinMan')); writeFileSync(join(d, 'KinMan/settings.json'), 'cũ'); mkdirSync(join(d, 'Brimcast')); writeFileSync(join(d, 'Brimcast/settings.json'), 'mới')
+    expect(readFileSync(join(dataDir(d), 'settings.json'), 'utf8')).toBe('mới')
+  })
+  it('máy mới thì chỉ trả về đường dẫn', () => { const d = box(); expect(dataDir(d, '-test')).toBe(join(d, 'Brimcast-test')); expect(existsSync(join(d, 'Brimcast-test'))).toBe(false) })
 })
