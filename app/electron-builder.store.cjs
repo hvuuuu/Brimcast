@@ -2,12 +2,11 @@
 const { readFileSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 
-// Ba giá trị này lấy ở Partner Center > Product management > Product identity, phải khớp từng ký tự.
-// Chưa có thì dùng giá trị thử: gói chỉ cài được trên máy tin chứng chỉ thử.
+// Lấy ở Partner Center > Product identity, Store cấp cho app này. Phải khớp từng ký tự. Store ID: 9P9VTTG6P96F
 const id = {
-  identityName: process.env.STORE_IDENTITY_NAME || 'hvuuuu.Brimcast',
-  publisher: process.env.STORE_PUBLISHER || 'CN=Brimcast Test',
-  publisherDisplayName: process.env.STORE_PUBLISHER_NAME || 'hvuuuu'
+  identityName: 'hvuuuu.Brimcast',
+  publisher: 'CN=BDE00755-10CF-4008-B6A0-0BE1BB9614CD',
+  publisherDisplayName: 'h_vuuuu'
 }
 
 module.exports = {
