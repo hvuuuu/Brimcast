@@ -97,6 +97,8 @@ for name, args, modes in CASES:
         if name in ("video", "film") and mode == "fit": exp = expect(1920, 884); x = (1920 - 1572) / 2 / 1920; w = exp[2] - exp[0]; exp = (exp[0] + x * w, exp[1], exp[2] - x * w, exp[3])
         def look(): global im, b; im = shot(f"{name}-{mode}"); b = bright_box(im); return near(b, exp)
         check(soon(look), f"{name}/{mode}: hinh o {fmt(b)}, can {fmt(exp)}, anh {im.size}")
+    if name == "full":
+        r.send("mode auto"); ok = soon(lambda: r.last("stats")["mode"] == "auto" and r.last("stats")["stretch"] and r.last("stats")["crop"] == [0, 0, 0, 0]); check(ok, f"game khong bi cat mep: {r.last('stats')['crop']}")
     scene = {"full": "game", "portrait": "portrait"}.get(name, "video")
     ok = soon(lambda: r.last("stats")["scene"] == scene); s = r.last("stats"); check(ok, f"nhan ra tinh huong {s['scene']}, can {scene}")
     r.send("mode auto"); other = "video" if scene == "game" else "game"      # kiểu hình của tình huống khác không được ảnh hưởng

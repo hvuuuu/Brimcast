@@ -8,7 +8,7 @@ import { dataDir } from '../src/main/migrate'
 import { redact } from '../src/main/report'
 import { type EngineEvent, LineReader } from '../src/main/protocol'
 import { defaults, merge } from '../src/main/settings'
-import { coverage, cropFor, place, SAMPLES } from '../src/shared/geometry'
+import { coverage, cropFor, SAMPLES } from '../src/shared/geometry'
 import { type Feed, Updater } from '../src/main/update'
 import type { Monitor, Stats } from '../src/shared/types'
 
@@ -80,10 +80,11 @@ it('nhật ký gửi đi không còn thông tin riêng, vẫn đọc được l�
 describe('hình minh hoạ khớp với engine', () => {
   const cov = (mode: 'auto' | 'fit' | 'fill' | 'stretch', k: keyof typeof SAMPLES) => { const d = SAMPLES[k]; const c = cropFor(mode, d.w, d.h, d.bars, da); return coverage(c.stretch, d.w, d.h, c.crop, d.bars, da) }
   it('video 16:9 kín màn ở Tự động, 67% ở Vừa khung', () => { expect(cov('auto', 'video')).toBeGreaterThan(0.995); expect(cov('fit', 'video')).toBeCloseTo(0.669, 2) })
-  it('game xoay ngang kín màn ở Tự động, cắt 6% mỗi bên và kéo dưới 10%', () => {
-    const c = cropFor('auto', 2868, 1320, [0, 0, 0, 0], da); const p = place(c.stretch, 2868, 1320, c.crop, da)
+  it('game xoay ngang kín màn ở Tự động, không mất mép nào', () => {
+    const c = cropFor('auto', 2868, 1320, [0, 0, 0, 0], da)
     expect(cov('auto', 'full')).toBeCloseTo(1); expect(cov('fill', 'full')).toBeCloseTo(1)
-    expect(c.crop[0] / 2868).toBeCloseTo(0.06); expect((p.h / 1320) / ((p.w * da) / 2868)).toBeLessThan(1.1)
+    expect(c).toEqual({ crop: [0, 0, 0, 0], stretch: true })
+    expect(cropFor('auto', 1440, 1080, [0, 0, 0, 0], da).stretch).toBe(false)
   })
   it('phim màn rộng giữ đúng tỉ lệ', () => { expect(cropFor('auto', 2868, 1320, SAMPLES.film.bars, da)).toEqual({ crop: SAMPLES.film.bars, stretch: false }) })
   it('video hơi lệch 16:9 vẫn kín', () => { const c = cropFor('auto', 3840, 1768, [280, 0, 280, 0], da); expect(coverage(c.stretch, 3840, 1768, c.crop, [280, 0, 280, 0], da)).toBeCloseTo(1) })

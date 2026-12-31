@@ -16,7 +16,7 @@ Có bản mới thì app tự tải về từ Releases rồi hiện nút **Cập
 
 | Kiểu hình | Làm gì |
 |---|---|
-| Tự động | Phủ kín màn khi xoay ngang: bỏ viền đen quanh video; game và app thì cắt 6% mỗi bên rồi kéo cao thêm khoảng 7%. Phim màn rộng giữ đúng tỉ lệ |
+| Tự động | Phủ kín màn khi xoay ngang: bỏ viền đen quanh video; game và app thì hiện đủ hình, không cắt mép, kéo cao thêm khoảng 22% trên màn 16:9. Phim màn rộng giữ đúng tỉ lệ |
 | Vừa khung | Hiện đủ từng góc màn iPhone, có viền đen |
 | Phủ kín | Lấp hết màn, cắt phần thừa ở mép |
 | Kéo giãn | Lấp hết màn, hình bị méo |

@@ -13,25 +13,26 @@ export const SAMPLES: Record<Sample, { w: number; h: number; bars: Crop }> = {
 
 export const SCENE_OF: Record<Sample, Scene> = { video: 'video', film: 'video', full: 'game', portrait: 'portrait' }
 
+/** iPhone xoay ngang trên màn 16:9 cần kéo 1,22 */
+const GAME_STRETCH = 1.25
 const EDGE = 0.06
-const MAX_STRETCH = 1.1
 
-/** Cùng quy tắc với km_crop_for trong engine. */
+/** Cùng quy tắc với km_crop_for trong engine; khung xoay ngang không có viền là game hoặc app. */
 export function cropFor(mode: Mode, w: number, h: number, bars: Crop, da: number): { crop: Crop; stretch: boolean } {
   if (mode === 'fit') return { crop: [0, 0, 0, 0], stretch: false }
   let [l, t, r, b] = bars
-  let stretch = mode === 'stretch'
+  const stretch = mode === 'stretch'
   const cw = w - l - r
   const ch = h - t - b
   const a = cw / ch
   const same = a < 1 === da < 1
   const over = a > da ? a / da : da / a
   const keep = 1 - 2 * EDGE
+  const game = w > h && bars.every((v) => v === 0)
+  if (same && mode === 'auto' && game) return { crop: [0, 0, 0, 0], stretch: over <= GAME_STRETCH }
   if (same && (mode === 'fill' || (mode === 'auto' && over * keep <= 1))) {
     if (a > da) { const x = (cw - ch * da) / 2; l += x; r += x }
     else { const x = (ch - cw / da) / 2; t += x; b += x }
-  } else if (same && mode === 'auto' && bars.every((v) => v === 0) && a > da && over * keep <= MAX_STRETCH) {
-    l += cw * EDGE; r += cw * EDGE; stretch = true
   }
   return { crop: [l, t, r, b], stretch }
 }
