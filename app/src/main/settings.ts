@@ -1,9 +1,10 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { NAME, OLD_NAME } from '../shared/brand'
 import type { Lang, Mode, Settings } from '../shared/types'
 
 export function defaults(lang: Lang): Settings {
   return {
-    lang, theme: 'system', name: 'Kín Màn', modes: { video: 'auto', game: 'auto', portrait: 'auto' }, preset: 'auto', autoTier: 0,
+    lang, theme: 'system', name: NAME, modes: { video: 'auto', game: 'auto', portrait: 'auto' }, preset: 'auto', autoTier: 0,
     custom: { height: 1080, fps: 60, lowLatency: false },
     monitor: '', display: '', fullscreen: true, onTop: false, hud: false, youtube: true
   }
@@ -24,6 +25,8 @@ export function merge(base: Settings, raw: unknown): Settings {
   out.preset = oneOf(r.preset, ['auto', 'smooth', 'sharp', 'max', 'custom'] as const, base.preset)
   out.autoTier = oneOf(r.autoTier, [0, 1, 2] as const, base.autoTier as 0)
   if (typeof r.name === 'string') out.name = r.name.slice(0, 60)
+  // người dùng không tự đặt tên thì đổi theo tên mới
+  if (out.name === OLD_NAME || out.name.startsWith(`${OLD_NAME} (`)) out.name = NAME + out.name.slice(OLD_NAME.length)
   if (typeof r.monitor === 'string' && /^(\\\\\.\\DISPLAY\d+)?$/.test(r.monitor)) out.monitor = r.monitor
   if (typeof r.display === 'string' && /^(\d{3,5}x\d{3,5}@\d{2,3})?$/.test(r.display)) out.display = r.display
   for (const k of ['fullscreen', 'onTop', 'hud', 'youtube'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean

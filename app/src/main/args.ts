@@ -1,3 +1,4 @@
+import { NAME } from '../shared/brand'
 import type { Monitor, Settings } from '../shared/types'
 
 export interface Quality { height: number; fps: number; lowLatency: boolean }
@@ -59,5 +60,5 @@ export function cleanName(n: string): string {
   // tên không được bắt đầu bằng "-" (engine tưởng là tham số) và tối đa 63 byte trong mDNS
   let v = n.replace(/[\u0000-\u001f"]/g, '').replace(/^[-\s]+/, '').trim()
   while (new TextEncoder().encode(v).length > 50) v = v.slice(0, -1)
-  return v || 'Kín Màn'
+  return v || NAME
 }

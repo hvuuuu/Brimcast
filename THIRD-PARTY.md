@@ -10,4 +10,4 @@
 | Electron, React | MIT | https://electronjs.org, https://react.dev |
 | Be Vietnam Pro | OFL-1.1 | https://github.com/bettergui/BeVietnamPro |
 
-Kín Màn không liên quan tới Apple. AirPlay, iPhone là nhãn hiệu của Apple Inc.
+Brimcast không liên quan tới Apple. AirPlay, iPhone là nhãn hiệu của Apple Inc.

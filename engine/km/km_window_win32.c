@@ -251,7 +251,7 @@ static DWORD WINAPI run(LPVOID x) {
     wc.hbrBackground = (HBRUSH) GetStockObject(BLACK_BRUSH); wc.lpszClassName = L"KinManVideo";
     wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
-    hwnd = CreateWindowExW(0, wc.lpszClassName, L"K\x00EDn M\x00E0n", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1280, 720, NULL, NULL, wc.hInstance, NULL);
+    hwnd = CreateWindowExW(0, wc.lpszClassName, L"Brimcast", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1280, 720, NULL, NULL, wc.hInstance, NULL);
     predict();
     SetEvent(ready);
     MSG m;

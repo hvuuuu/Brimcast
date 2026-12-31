@@ -1,4 +1,6 @@
-# Kín Màn
+# Brimcast
+
+*Trước bản 0.4.0 app này tên là Kín Màn.*
 
 Chiếu màn iPhone lên màn hình Windows qua wifi, tự bỏ viền đen để video phủ kín màn. Miễn phí, không quảng cáo, không cần đăng nhập, không cài gì lên iPhone.
 
@@ -6,9 +8,9 @@ Chiếu màn iPhone lên màn hình Windows qua wifi, tự bỏ viền đen đ�
 
 ## Cài và dùng
 
-1. Tải `KinMan-Setup-….exe` ở mục [Releases](../../releases) rồi cài. File chưa có chữ ký số nên Windows sẽ cảnh báo; bấm **More info**, rồi **Run anyway**.
+1. Tải `Brimcast-Setup-….exe` ở mục [Releases](../../releases) rồi cài. File chưa có chữ ký số nên Windows sẽ cảnh báo; bấm **More info**, rồi **Run anyway**.
 2. Cho iPhone và máy tính vào cùng một wifi, mở app.
-3. Trên iPhone: Trung tâm điều khiển, **Phản chiếu màn hình**, chọn **Kín Màn**.
+3. Trên iPhone: Trung tâm điều khiển, **Phản chiếu màn hình**, chọn **Brimcast**.
 
 Có bản mới thì app tự tải về từ Releases rồi hiện nút **Cập nhật**; bấm là ghi đè đúng thư mục cũ, giữ nguyên cài đặt. Bản zip không tự cập nhật, chỉ báo.
 
@@ -35,7 +37,7 @@ Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S`
 
 ## English
 
-Free iPhone screen mirroring for Windows that removes the black bars, so videos fill your monitor. Nothing to install on the iPhone. Install from [Releases](../../releases), join the same wifi, then choose **Kín Màn** in Screen Mirroring. The app has an English interface and updates itself in place when you choose **Update**. DRM apps such as Netflix show a black picture because they block mirroring.
+Free iPhone screen mirroring for Windows that removes the black bars, so videos fill your monitor. Nothing to install on the iPhone. Install from [Releases](../../releases), join the same wifi, then choose **Brimcast** in Screen Mirroring. The app has an English interface and updates itself in place when you choose **Update**. DRM apps such as Netflix show a black picture because they block mirroring.
 
 ## Tự build
 

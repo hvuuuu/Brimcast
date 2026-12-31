@@ -3,6 +3,7 @@ import { hostname, release } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
+import { NAME } from '../shared/brand'
 import type { Notice, Sample, Settings, State } from '../shared/types'
 import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
@@ -31,7 +32,7 @@ async function main(): Promise<void> {
   mkdirSync(data, { recursive: true })
   const settingsFile = join(data, 'settings.json')
   const logFile = join(data, 'kinman.log')
-  const header = (): string => `Kin Man ${app.getVersion()} ${new Date().toISOString()}`
+  const header = (): string => `${NAME} ${app.getVersion()} ${new Date().toISOString()}`
   rotate(logFile, header())
   const log = (l: string): void => {
     try { if (statSync(logFile).size > 4e6) rotate(logFile, `${header()} (tiếp)`); appendFileSync(logFile, `${new Date().toISOString().slice(11, 23)} ${l}\n`) } catch { /* đĩa đầy: bỏ qua */ }
@@ -181,7 +182,7 @@ async function main(): Promise<void> {
   feed.logger = { info: (m: unknown) => log(`cập nhật: ${m}`), warn: (m: unknown) => log(`cập nhật: ${m}`), error: () => {} }
   const updater = new Updater({
     feed,
-    canInstall: process.platform === 'win32' && existsSync(join(dirname(process.execPath), 'Uninstall Kin Man.exe')),
+    canInstall: process.platform === 'win32' && existsSync(join(dirname(process.execPath), `Uninstall ${NAME}.exe`)),
     busy: () => state.phase === 'streaming' && !state.demo,
     changed: (u) => { state.update = u; push() },
     log,
@@ -213,7 +214,7 @@ async function main(): Promise<void> {
   const backdrop = (): string => (nativeTheme.shouldUseDarkColors ? '#141c2c' : '#e6eaf0')
   nativeTheme.on('updated', () => { if (win && !win.isDestroyed()) win.setBackgroundColor(backdrop()) })
   win = new BrowserWindow({
-    width: 1000, height: 750, minWidth: 820, minHeight: 600, show: false, title: 'Kín Màn', autoHideMenuBar: true,
+    width: 1000, height: 750, minWidth: 820, minHeight: 600, show: false, title: NAME, autoHideMenuBar: true,
     backgroundColor: backdrop(), webPreferences: prefs
   })
   win.removeMenu()
@@ -242,10 +243,10 @@ async function main(): Promise<void> {
   ipcMain.handle('reconnect', () => { state.demo = null; crashes = 0; state.notice = null; return start() })
   ipcMain.handle('dismiss', () => { state.logSaved = ''; notice(null) })
   const saveLog = (dir: string): string => {
-    const name = `KinMan-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`
+    const name = `${NAME}-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`
     const file = join(dir, name)
     const { preset, autoTier, modes, youtube } = state.settings
-    const own = state.settings.name.startsWith('Kín Màn') ? [] : [state.settings.name]
+    const own = state.settings.name.startsWith(NAME) ? [] : [state.settings.name]
     writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube })], [hostname(), ...own]))
     return file
   }
@@ -260,10 +261,10 @@ async function main(): Promise<void> {
     if (state.update.phase === 'available') return shell.openExternal(`${REPO}/releases/latest`)
     updater.check(true)
   })
-  ipcMain.handle('help', (_e, w: string) => shell.openExternal(w === 'issues' ? `${REPO}/issues/new?${new URLSearchParams({ title: `[${app.getVersion()}] `, body: `Kín Màn ${app.getVersion()}, Windows ${release()}\n\n` })}` : REPO))
+  ipcMain.handle('help', (_e, w: string) => shell.openExternal(w === 'issues' ? `${REPO}/issues/new?${new URLSearchParams({ title: `[${app.getVersion()}] `, body: `${NAME} ${app.getVersion()}, Windows ${release()}\n\n` })}` : REPO))
 
   await loadPage(win, 'index.html')
-  if (state.settings.name === 'Kín Màn') state.settings.name = `Kín Màn (${hostname()})`.slice(0, 50)
+  if (state.settings.name === NAME) state.settings.name = `${NAME} (${hostname()})`.slice(0, 50)
   const refresh = async (): Promise<void> => { if (engine.installed) { state.monitors = await engine.monitors(); push() } }
   await refresh()
   let t: NodeJS.Timeout | undefined

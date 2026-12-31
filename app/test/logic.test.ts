@@ -25,7 +25,7 @@ describe('preset', () => {
     expect(qualityFor({ ...s, autoTier: 2 }, mon(2160))).toMatchObject({ height: 1080, fps: 30 })
   })
   it('tên không thể bị hiểu thành tham số', () => {
-    expect(cleanName('-hls')).toBe('hls'); expect(cleanName('  ')).toBe('Kín Màn')
+    expect(cleanName('-hls')).toBe('hls'); expect(cleanName('  ')).toBe('Brimcast')
     expect(new TextEncoder().encode(cleanName('ế'.repeat(60))).length).toBeLessThanOrEqual(50)
   })
 })
@@ -56,6 +56,8 @@ it('đọc stdout bị cắt giữa dòng và bỏ qua dòng hỏng', () => {
 it('file cài đặt hỏng không làm sai kiểu', () => {
   const m = merge(defaults('vi'), { modes: { game: 'fit', video: 'x' }, preset: 'max', custom: { height: 9999, fps: 30 }, display: '1;rm', monitor: 'C:', hud: 'yes', theme: 'hồng' })
   expect(m).toMatchObject({ modes: { video: 'auto', game: 'fit', portrait: 'auto' }, preset: 'max', custom: { height: 1080, fps: 30 }, display: '', monitor: '', hud: false, theme: 'system' })
+  // tên mặc định đổi theo tên mới, tên tự đặt thì giữ
+  expect(merge(defaults('vi'), { name: 'Kín Màn (MAY-AN)' }).name).toBe('Brimcast (MAY-AN)'); expect(merge(defaults('vi'), { name: 'Phòng khách' }).name).toBe('Phòng khách')
   // nâng từ 0.3.0: một kiểu hình chung thành ba
   expect(merge(defaults('vi'), { mode: 'fill' }).modes).toEqual({ video: 'fill', game: 'fill', portrait: 'fill' })
   expect(merge(defaults('vi'), { theme: 'dark' }).theme).toBe('dark')
@@ -65,7 +67,7 @@ it('nhật ký gửi đi không còn thông tin riêng, vẫn đọc được l�
   const t = redact([
     '07:11:44.123 engine exit -1073741819 (bất ngờ)',
     '@ {"ev":"client","name":"iPhone của \\"An\\"","model":"iPhone17,2"}', 'Accepted IPv4 client 192.168.1.23, fe80::1c2d:3e4f:aabb:1 deviceID A1:B2:C3:D4:E5:F6',
-    'request from iPhone của "An"', 'location = https://r3.googlevideo.com/play?ip=1.2.3.4&id=abc', 'C:\\Users\\An Nguyen\\AppData\\x.dll', '-n Kín Màn (MAY-AN) pk 0123456789abcdef0123456789abcdef'
+    'request from iPhone của "An"', 'location = https://r3.googlevideo.com/play?ip=1.2.3.4&id=abc', 'C:\\Users\\An Nguyen\\AppData\\x.dll', '-n Brimcast (MAY-AN) pk 0123456789abcdef0123456789abcdef'
   ].join('\n'), ['MAY-AN'])
   for (const s of ['của', 'Nguyen', '192.168', 'fe80', 'A1:B2', 'id=abc', '1.2.3.4', 'MAY-AN', '0123456789abcdef']) expect(t).not.toContain(s)
   for (const s of ['07:11:44.123 engine exit -1073741819', 'iPhone17,2', 'r3.googlevideo.com', 'x.dll']) expect(t).toContain(s)
