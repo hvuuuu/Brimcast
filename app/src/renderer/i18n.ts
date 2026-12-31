@@ -1,4 +1,4 @@
-import type { Lang, Mode, Notice, Preset, Sample } from '../shared/types'
+import type { Lang, Mode, Notice, Preset, Sample, Theme } from '../shared/types'
 
 const vi = {
   modes: { auto: 'Tự động', fit: 'Vừa khung', fill: 'Phủ kín', stretch: 'Kéo giãn' } as Record<Mode, string>,
@@ -18,6 +18,7 @@ const vi = {
   outputHint: 'Chỉ đổi trong lúc chiếu toàn màn hình, xong tự trả lại',
   fullscreen: 'Toàn màn hình', onTop: 'Luôn nằm trên cùng', hud: 'Hiện số liệu trên hình', youtube: 'Nhận thẳng video YouTube',
   youtubeHint: 'Bấm nút AirPlay trong app YouTube để laptop tự tải video',
+  theme: 'Giao diện', themes: { system: 'Theo Windows', light: 'Sáng', dark: 'Tối' } as Record<Theme, string>,
   name: 'Tên hiện trên iPhone', more: 'Tuỳ chọn khác',
   starting: 'Đang khởi động', waiting: 'Sẵn sàng, chờ iPhone', streaming: 'Đang chiếu', failed: 'Không chạy được',
   steps: ['Cho iPhone vào cùng wifi với máy này', 'Mở Trung tâm điều khiển, bấm Phản chiếu màn hình'],
@@ -67,6 +68,7 @@ const en: typeof vi = {
   outputHint: 'Changes only while showing full screen, then goes back',
   fullscreen: 'Full screen', onTop: 'Always on top', hud: 'Show stats over the picture', youtube: 'Receive YouTube videos directly',
   youtubeHint: 'Tap AirPlay in the YouTube app and this PC loads the video itself',
+  theme: 'Appearance', themes: { system: 'Same as Windows', light: 'Light', dark: 'Dark' },
   name: 'Name shown on iPhone', more: 'More options',
   starting: 'Starting', waiting: 'Ready for your iPhone', streaming: 'Showing', failed: 'Not running',
   steps: ['Put the iPhone on the same wifi as this PC', 'Open Control Center and tap Screen Mirroring'],

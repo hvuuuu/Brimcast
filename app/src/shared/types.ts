@@ -1,10 +1,12 @@
 export type Mode = 'auto' | 'fit' | 'fill' | 'stretch'
 export type Preset = 'auto' | 'smooth' | 'sharp' | 'max' | 'custom'
 export type Lang = 'vi' | 'en'
+export type Theme = 'system' | 'light' | 'dark'
 export type Sample = 'video' | 'film' | 'full' | 'portrait'
 
 export interface Settings {
   lang: Lang
+  theme: Theme
   name: string
   mode: Mode
   preset: Preset

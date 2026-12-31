@@ -3,7 +3,7 @@ import type { Lang, Settings } from '../shared/types'
 
 export function defaults(lang: Lang): Settings {
   return {
-    lang, name: 'Kín Màn', mode: 'auto', preset: 'auto', autoTier: 0,
+    lang, theme: 'system', name: 'Kín Màn', mode: 'auto', preset: 'auto', autoTier: 0,
     custom: { height: 1080, fps: 60, lowLatency: false },
     monitor: '', display: '', fullscreen: true, onTop: false, hud: false, youtube: true
   }
@@ -16,6 +16,7 @@ export function merge(base: Settings, raw: unknown): Settings {
   const out = { ...base, custom: { ...base.custom } }
   const oneOf = <T>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d)
   out.lang = oneOf(r.lang, ['vi', 'en'] as const, base.lang)
+  out.theme = oneOf(r.theme, ['system', 'light', 'dark'] as const, base.theme)
   out.mode = oneOf(r.mode, ['auto', 'fit', 'fill', 'stretch'] as const, base.mode)
   out.preset = oneOf(r.preset, ['auto', 'smooth', 'sharp', 'max', 'custom'] as const, base.preset)
   out.autoTier = oneOf(r.autoTier, [0, 1, 2] as const, base.autoTier as 0)

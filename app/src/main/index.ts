@@ -40,6 +40,7 @@ async function main(): Promise<void> {
     monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, version: app.getVersion(),
     update: { phase: 'none', version: '', percent: 0 }
   }
+  nativeTheme.themeSource = state.settings.theme      // CSS đọc qua prefers-color-scheme
   const watch = new LoadWatch()
   let win: BrowserWindow | null = null
   let hud: BrowserWindow | null = null
@@ -151,6 +152,7 @@ async function main(): Promise<void> {
     if (patch.preset === 'auto') next.autoTier = 0      // chọn lại Tự động là cho thử lại từ mức cao nhất
     if (next.monitor !== old.monitor) next.display = '' // chế độ màn chỉ đúng cho từng màn
     state.settings = next
+    nativeTheme.themeSource = next.theme
     save(settingsFile, next)
     const before = liveOptions(old)
     liveOptions(next).forEach(([k, v], i) => { if (v !== before[i]![1]) engine.send(k, v) })
@@ -196,9 +198,11 @@ async function main(): Promise<void> {
   hud.setIgnoreMouseEvents(true)
   void loadPage(hud, 'hud.html')
 
+  const backdrop = (): string => (nativeTheme.shouldUseDarkColors ? '#141c2c' : '#e6eaf0')
+  nativeTheme.on('updated', () => { if (win && !win.isDestroyed()) win.setBackgroundColor(backdrop()) })
   win = new BrowserWindow({
     width: 1000, height: 700, minWidth: 820, minHeight: 600, show: false, title: 'Kín Màn', autoHideMenuBar: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141c2c' : '#e6eaf0', webPreferences: prefs
+    backgroundColor: backdrop(), webPreferences: prefs
   })
   win.removeMenu()
   for (const w of [win, hud]) {
@@ -277,7 +281,12 @@ async function main(): Promise<void> {
     await snap(win, 'app-streaming'); await snap(hud, 'hud')
     writeFileSync(join(dir, 'fullscreen-now'), '')      // báo cho script chụp cả màn
     await until(() => existsSync(join(dir, 'screen-done')), 20000)
-    await apply({ lang: 'en', mode: 'fit' }); await wait(1500); res.fit = state.stats; await snap(win, 'app-en')
+    await apply({ lang: 'en', mode: 'fit', theme: 'dark' }); await wait(1500); res.fit = state.stats; await snap(win, 'app-en-dark')
+    const isDark = (): Promise<unknown> => win ? win.webContents.executeJavaScript("matchMedia('(prefers-color-scheme: dark)').matches") : Promise.resolve(null)
+    const dark = await isDark()
+    await apply({ theme: 'light' }); await wait(500); await snap(win, 'app-en-light')
+    res.theme = [dark, await isDark()]      // cần [true, false]
+    await apply({ theme: 'system' })
     state.demo = null; await start()
     res.waitingAgain = await until(() => state.phase === 'waiting', 30000)
     writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 2))

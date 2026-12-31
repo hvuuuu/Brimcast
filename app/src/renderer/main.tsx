@@ -4,7 +4,7 @@ import '@fontsource/be-vietnam-pro/600.css'
 import './style.css'
 import { type ReactNode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { Mode, Monitor, Preset, Sample, Settings, State } from '../shared/types'
+import type { Mode, Monitor, Preset, Sample, Settings, State, Theme } from '../shared/types'
 import { type Text, text } from './i18n'
 import { Stage } from './Stage'
 
@@ -178,6 +178,11 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
       </fieldset>
       <details>
         <summary>{t.more}</summary>
+        <label className="field">{t.theme}
+          <select value={c.theme} onChange={(e) => set({ theme: e.target.value as Theme })}>
+            {(['system', 'light', 'dark'] as const).map((k) => <option key={k} value={k}>{t.themes[k]}</option>)}
+          </select>
+        </label>
         <Name key={c.name} value={c.name} label={t.name} />
         <Check on={c.youtube} set={(v) => set({ youtube: v })} label={t.youtube} hint={t.youtubeHint} />
         <Check on={c.onTop} set={(v) => set({ onTop: v })} label={t.onTop} />

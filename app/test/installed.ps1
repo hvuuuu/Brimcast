@@ -31,6 +31,7 @@ $r = Get-Content "$out/result.json" -Raw | ConvertFrom-Json
 $r | ConvertTo-Json -Depth 6 | Write-Host
 if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { Get-Content "$out/kinman.log" -Encoding utf8 -Tail 120 | Write-Host }
 if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { throw 'luong chinh khong chay het' }
+if (!$r.theme[0] -or $r.theme[1]) { throw 'doi sang/toi khong an' }
 Start-Sleep 2
 if (Get-Process kinman-engine -ErrorAction SilentlyContinue) { throw 'engine con chay sau khi dong app' }
 
@@ -46,8 +47,11 @@ $dir = 'C:\Do choi\May chieu'; $exe = "$dir\Kin Man.exe"
 Start-Process $old.FullName -ArgumentList '/S', "/D=$dir" -Wait
 if (!(Test-Path $exe)) { throw "khong cai duoc vao $dir" }
 Write-Host "Ban cu: $((Get-Item $exe).VersionInfo.ProductVersion)"
-Set-Content "$dir\resources\app-update.yml" "provider: generic`nurl: http://127.0.0.1:8123`nupdaterCacheDirName: kinman-updater"
-$web = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1' -WorkingDirectory "$root/app/dist" -PassThru -WindowStyle Hidden
+# bản phát hành phải tìm đúng repo; sau đó trỏ sang GitHub giả để thử trọn đường Releases mà không cần phát hành thật
+$yml = Get-Content "$dir\resources\app-update.yml" -Raw
+if ($yml -notmatch 'provider: github' -or $yml -notmatch 'owner: hvuuuu' -or $yml -notmatch 'repo: kinman') { throw "app-update.yml sai: $yml" }
+Set-Content "$dir\resources\app-update.yml" "provider: github`nowner: hvuuuu`nrepo: kinman`nhost: 127.0.0.1:8123`nprotocol: http`nupdaterCacheDirName: kinman-updater"
+$web = Start-Process python -ArgumentList "`"$root/app/test/fake_github.py`"", "`"$root/app/dist`"", $new, '8123' -PassThru -WindowStyle Hidden
 try {
   Start-Process $exe -ArgumentList '--lang=vi', "--shot=$($out -replace '/','\')", '--update'
   $end = (Get-Date).AddMinutes(4); $ok = $false

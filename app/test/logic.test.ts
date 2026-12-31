@@ -53,8 +53,9 @@ it('đọc stdout bị cắt giữa dòng và bỏ qua dòng hỏng', () => {
 })
 
 it('file cài đặt hỏng không làm sai kiểu', () => {
-  const m = merge(defaults('vi'), { mode: 'x', preset: 'max', custom: { height: 9999, fps: 30 }, display: '1;rm', monitor: 'C:', hud: 'yes' })
-  expect(m).toMatchObject({ mode: 'auto', preset: 'max', custom: { height: 1080, fps: 30 }, display: '', monitor: '', hud: false })
+  const m = merge(defaults('vi'), { mode: 'x', preset: 'max', custom: { height: 9999, fps: 30 }, display: '1;rm', monitor: 'C:', hud: 'yes', theme: 'hồng' })
+  expect(m).toMatchObject({ mode: 'auto', preset: 'max', custom: { height: 1080, fps: 30 }, display: '', monitor: '', hud: false, theme: 'system' })
+  expect(merge(defaults('vi'), { theme: 'dark' }).theme).toBe('dark')
 })
 
 describe('hình minh hoạ khớp với engine', () => {

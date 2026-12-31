@@ -74,6 +74,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: KinMan-windows }
       - run: |
+          test -f "KinMan-Setup-${GITHUB_REF_NAME#v}.exe" || { echo 'tag khác số phiên bản trong package.json'; exit 1; }
           sha256sum *.exe *.zip > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Kín Màn $GITHUB_REF_NAME" --generate-notes *.exe *.zip *.blockmap latest.yml SHA256SUMS.txt
         env: { GH_TOKEN: '${{ github.token }}' }
