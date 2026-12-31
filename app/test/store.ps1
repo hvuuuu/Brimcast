@@ -8,7 +8,8 @@ Write-Host "Goi: $($pkg.Name) $([math]::Round($pkg.Length/1MB)) MB"
 
 # bản nộp lên Store không ký; bản sao này ký bằng chứng chỉ thử chỉ để cài trên máy test
 $signed = "$env:TEMP\signed.appx"; Copy-Item $pkg.FullName $signed -Force
-$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Brimcast Test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+$cn = node -p "require('$($root -replace '\\','/')/app/electron-builder.store.cjs').appx.publisher"
+$cert = New-SelfSignedCertificate -Type Custom -Subject $cn -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 Export-Certificate -Cert $cert -FilePath "$env:TEMP\t.cer" | Out-Null
 Import-Certificate -FilePath "$env:TEMP\t.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 Import-Certificate -FilePath "$env:TEMP\t.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
