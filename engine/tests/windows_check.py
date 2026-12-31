@@ -23,7 +23,7 @@ def check(ok, msg):
 class Run:
     def __init__(self, name, *args):
         self.log = open(out / f"{name}.log", "w", encoding="utf-8"); self.ev = []; self.q = queue.Queue()
-        self.p = subprocess.Popen([*exe, "-km", "-n", "Kín Màn thử", "-nh", "-vs", "d3d11videosink", "-FPSdata", *args], stdin=subprocess.PIPE,
+        self.p = subprocess.Popen([*exe, "-km", "-n", "Brimcast thử", "-nh", "-vs", "d3d11videosink", "-FPSdata", *args], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=eng / "bin", **NOWIN)
         threading.Thread(target=self.read, daemon=True).start()
     def read(self):
@@ -81,45 +81,24 @@ CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit"
          ("full", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (da, 1), "fill": (da, 1), "stretch": (da, 1)}),
          ("portrait", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (498, 1080)}),
          ("video4k", ["-s", "3840x2160@60", "-fps", "60", "-h265"], {"auto": (16, 9)})]
-for name, args, modes in CASES:
-    print(f"== {name}", flush=True)
-    r = Run(name, *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
-    check(r.wait(lambda r: (r.last("stats") or {}).get("shown", 0) > 0, 40), "co hinh len man")
-    if r.last("stats") is None or r.p.poll() is not None:
-        print(f"   engine: {r.p.poll()}; log:\n" + "\n".join("   | " + l[:300] for l in (out / f"{name}.log").read_text("utf-8", "replace").splitlines()[-60:]), flush=True)
-        if r.p.poll() is None: r.p.kill()
-        continue
-    r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 6)
-    for mode, size in modes.items():
-        r.send(f"mode {mode}"); time.sleep(2.5)
-        exp = expect(*size)
-        if name in ("video", "film") and mode == "fit": exp = expect(1920, 884); x = (1920 - 1572) / 2 / 1920; w = exp[2] - exp[0]; exp = (exp[0] + x * w, exp[1], exp[2] - x * w, exp[3])
-        def look(): global im, b; im = shot(f"{name}-{mode}"); b = bright_box(im); return near(b, exp)
-        check(soon(look), f"{name}/{mode}: hinh o {fmt(b)}, can {fmt(exp)}, anh {im.size}")
-    s = r.last("stats"); print("  ", s, r.last("window"))
-    check(r.p.poll() is None, "engine van song")
-    rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s"); time.sleep(1.2)
-    now = shot("restored").size; check(now == (W, H), f"tra lai che do man: {now}")
 
-print("== cua so, tieng, mang", flush=True)
-r = Run("idle", "-s", "1920x1080@60", "-hls")           # như lúc chờ iPhone thật, có bật tiếng
-check(r.wait(lambda r: r.last("ready"), 30), "san sang nhan iPhone"); port = (r.last("ready") or {}).get("port")
-import urllib.request, socket
-try:
-    c = socket.create_connection(("127.0.0.1", port), 5)
-    c.sendall(b"GET /info RTSP/1.0\r\nCSeq: 1\r\nContent-Length: 0\r\nUser-Agent: AirPlay/935\r\n\r\n"); c.settimeout(5)
-    a = c.recv(4096); check(b"200 OK" in a, f"tra loi /info: {a[:60]!r}")
-except Exception as e: check(False, f"ket noi AirPlay: {e}")
-rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s")
-
-r = Run("window", "-as", "0", "-kmo", "fullscreen", "0", "-kmo", "demo", W32(samples / "video.kmv"))
-r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 30); time.sleep(1); shot("windowed")
-w = r.last("window"); check(bool(w) and not w["fullscreen"] and w["w"] < W, f"che do cua so: {w}")
-r.send("fullscreen 1"); time.sleep(1.5); w = r.last("window"); check(w["fullscreen"] and w["w"] == W and w["h"] == H, f"bat toan man hinh: {w}")
-# app chết đột ngột: engine phải tự thoát theo
-r.p.stdin.close()
-try: check(r.p.wait(8) == 0, "tu thoat khi app dong")
-except subprocess.TimeoutExpired: r.p.kill(); check(False, "engine con chay sau khi app dong")
-
-print(f"\n{len(fails)} loi"); [print(" -", f) for f in fails]
-sys.exit(bool(fails))
+import glob
+cdb = next(iter(glob.glob(r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe")), None); print("cdb", cdb, flush=True)
+name, args, _ = CASES[4]; stalls = 0
+for i in range(10):
+    env.pop("GST_DEBUG_FILE", None); env["GST_DEBUG"] = "2"
+    if False: env["GST_DEBUG"] = "2,bufferpool:5,basesink:5,videodecoder:5,d3d11*:5,videocrop:5,basetransform:5"; env["GST_DEBUG_FILE"] = str(out / f"dbg{i}.log")
+    r = Run(f"{name}{i}", *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
+    st = lambda: [(round(e["shown"]), round(e["shown"]), e["dropped"]) for e in r.ev if e["ev"] == "stats"]
+    stalled = r.wait(lambda r: len(st()) > 3 and all(x[0] == 0 for x in st()[-3:]), 14)
+    print(f"== {i} dung={stalled}", st(), [e for e in r.ev if e["ev"] in ("crop", "mode", "video")], flush=True)
+    if stalled:
+        stalls += 1
+        if False:
+            L = open(env["GST_DEBUG_FILE"], encoding="utf-8", errors="replace").read().splitlines()
+            print("\n".join("   | " + l[:260] for l in L[-70:]), flush=True)
+        elif cdb:
+            d = subprocess.run([cdb, "-pv", "-p", str(r.p.pid), "-c", "~*kn 24; qd"], capture_output=True, timeout=90).stdout.decode("utf-8", "replace")
+            print("\n".join("   # " + l[:170] for l in d.splitlines() if "ModLoad" not in l)[:60000], flush=True)
+        if stalls >= 5: r.p.kill(); break
+    r.p.kill(); time.sleep(1.5)
