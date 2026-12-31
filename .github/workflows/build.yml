@@ -48,7 +48,7 @@ jobs:
           npm run typecheck
           npm test
           npm run dist
-          npx electron-builder --win nsis --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=dist-old
+          npx electron-builder --win nsis --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=dist-old'
       - name: Cài thử, chạy app, gỡ, cập nhật
         if: always()
         shell: pwsh

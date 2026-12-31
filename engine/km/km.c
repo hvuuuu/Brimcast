@@ -353,8 +353,10 @@ void km_error(const char *code, const char *detail) {
     km_emit("{\"ev\":\"error\",\"code\":\"%s\",\"detail\":\"%s\"}", code, d);
 }
 static gpointer demo_thread(gpointer d);
+static GThread *demo_run;
+static gint demo_stop;
 /* chạy từ main loop, tức là khi renderer đã sẵn sàng hẳn */
-static gboolean start_demo(gpointer d) { (void) d; g_thread_unref(g_thread_new("km-demo", demo_thread, NULL)); return G_SOURCE_REMOVE; }
+static gboolean start_demo(gpointer d) { (void) d; if (!demo_run) demo_run = g_thread_new("km-demo", demo_thread, NULL); return G_SOURCE_REMOVE; }
 void km_ready(int port) {
     km_emit("{\"ev\":\"ready\",\"port\":%d}", port);
     if (demo_file) g_timeout_add(200, start_demo, NULL);
@@ -384,12 +386,30 @@ void km_client_report(void *node) {
 }
 
 /* ---------- lệnh từ app ---------- */
+/* Dọn dẹp thường xong trong một giây. Máy quá tải hoặc driver kẹt thì tắt ngang, để app đóng
+ * và bộ cập nhật không phải đợi; Windows tự trả lại chế độ màn khi tiến trình mất. */
+static gpointer quit_limit(gpointer d) {
+    (void) d;
+    g_usleep(2000000);
+    km_emit("{\"ev\":\"error\",\"code\":\"slow-quit\",\"detail\":\"\"}");
+#ifdef _WIN32
+    TerminateProcess(GetCurrentProcess(), 0);
+#else
+    _exit(0);
+#endif
+    return NULL;
+}
+static void quit_now(void) {
+    static gint once;
+    if (g_atomic_int_compare_and_exchange(&once, 0, 1)) g_thread_unref(g_thread_new("km-quit", quit_limit, NULL));
+    km_request_quit();
+}
 static void run_line(char *line) {
     g_strstrip(line);
     if (!*line) return;
     char *arg = strchr(line, ' ');
     if (arg) *arg++ = 0; else arg = "";
-    if (!strcmp(line, "quit")) km_request_quit();
+    if (!strcmp(line, "quit")) quit_now();
     else if (!km_set_option(line, arg)) km_error("bad-command", line);
 }
 #ifdef _WIN32
@@ -422,7 +442,7 @@ static gpointer stdin_thread(gpointer d) {
         n = strlen(p); memmove(line, p, n + 1);
         if (n >= sizeof line - 1) n = 0;         /* dòng quá dài: bỏ */
     }
-    km_request_quit();                   /* app đã đóng */
+    quit_now();                          /* app đã đóng */
     return NULL;
 }
 
@@ -441,7 +461,7 @@ static gpointer demo_thread(gpointer d) {
     if (video_renderer_choose_codec_and_size(false, h265, &g) < 0) { km_error("demo", "codec"); g_free(buf); return NULL; }
     gint64 t0 = g_get_monotonic_time(), r0 = g_get_real_time(); guint64 n = 0;
     do {
-        for (gsize o = 10; o + 4 <= len;) {
+        for (gsize o = 10; o + 4 <= len && !g_atomic_int_get(&demo_stop);) {
             guint32 sz = b[o] | b[o + 1] << 8 | b[o + 2] << 16 | (guint32) b[o + 3] << 24; o += 4;
             if (!sz || o + sz > len) break;
             gint64 due = (gint64) (n * 1000000 / fps), wait = t0 + due - g_get_monotonic_time();
@@ -450,7 +470,7 @@ static gpointer demo_thread(gpointer d) {
             video_renderer_render_buffer((unsigned char *) (b + o), &isz, &nal, &ntp);
             o += sz; n++;
         }
-    } while (demo_loop);
+    } while (demo_loop && !g_atomic_int_get(&demo_stop));
     km_emit("{\"ev\":\"demo-done\",\"frames\":%" G_GUINT64_FORMAT "}", n);
     g_free(buf);
     return NULL;
@@ -465,4 +485,9 @@ void km_start(void) {
     take_stdin();
     g_thread_unref(g_thread_new("km-stdin", stdin_thread, NULL));
 }
-void km_shutdown(void) { if (started) km_window_destroy(); }
+void km_shutdown(void) {
+    if (!started) return;
+    /* luồng phát thử dùng chung renderer sắp bị huỷ */
+    if (demo_run) { g_atomic_int_set(&demo_stop, 1); g_thread_join(demo_run); demo_run = NULL; }
+    km_window_destroy();
+}
