@@ -1,7 +1,7 @@
 name: build
 on:
-  push: { branches: [main], tags: ['v*'] }
-  pull_request:
+  push: { branches: [main], tags: ['v*'], paths-ignore: ['**.md', 'docs/**'] }
+  pull_request: { paths-ignore: ['**.md', 'docs/**'] }
   workflow_dispatch:
     inputs:
       publish: { type: boolean, default: false, description: 'Phát hành công khai nếu test đạt' }
@@ -24,10 +24,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: engine, path: dist-engine }
 
-  windows:
+  # hai nhóm test chạy song song; trượt nhóm nào thì chạy lại nhóm đó. Phát hành cần cả hai
+  engine-test:
     needs: engine
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -39,11 +40,24 @@ jobs:
         run: |
           pip install -q pillow
           python -X utf8 engine/tests/windows_check.py dist-engine samples test-out/engine
-      - uses: actions/setup-node@v4
+      - uses: actions/upload-artifact@v4
         if: always()
+        with: { name: test-engine, path: test-out, if-no-files-found: ignore }
+
+  windows:
+    needs: engine
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: dist-engine }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q pillow
+      - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - name: Build app
-        if: always()
         working-directory: app
         run: |
           npm ci
@@ -51,7 +65,6 @@ jobs:
           npm test
           npm run dist
       - name: Bản đang phát hành, để thử cập nhật lên bản này
-        if: always()
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
@@ -68,12 +81,11 @@ jobs:
           fi
           ls app/dist-old
       - name: Cài thử, chạy app, gỡ, cập nhật
-        if: always()
         shell: pwsh
         run: ./app/test/installed.ps1
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: test-out, path: test-out, if-no-files-found: ignore }
+        with: { name: test-app, path: test-out, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with:
           name: Brimcast-windows
@@ -85,7 +97,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
-    needs: windows
+    needs: [engine-test, windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
