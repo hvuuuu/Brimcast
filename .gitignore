@@ -7,3 +7,4 @@ engine/.work/
 *.log
 __pycache__/
 app/dist-old/
+app/dist-store/

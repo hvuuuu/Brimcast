@@ -77,6 +77,8 @@ export interface State {
   /** tên file nhật ký vừa lưu */
   logSaved: string
   version: string
+  /** cài từ Microsoft Store: Store tự cập nhật nên app không kiểm tra nữa */
+  store: boolean
   update: Update
 }
 
