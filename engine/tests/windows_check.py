@@ -78,6 +78,10 @@ for name, args, modes in CASES:
     print(f"== {name}", flush=True)
     r = Run(name, *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
     check(r.wait(lambda r: (r.last("stats") or {}).get("shown", 0) > 0, 40), "co hinh len man")
+    if r.last("stats") is None or r.p.poll() is not None:
+        print(f"   engine: {r.p.poll()}; log:\n" + "\n".join("   | " + l[:300] for l in (out / f"{name}.log").read_text("utf-8", "replace").splitlines()[-60:]), flush=True)
+        if r.p.poll() is None: r.p.kill()
+        continue
     r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 6)
     for mode, size in modes.items():
         r.send(f"mode {mode}"); time.sleep(2.5)

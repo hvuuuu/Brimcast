@@ -29,6 +29,7 @@ Copy-Item "$env:APPDATA\KinMan-test\kinman.log" $out -ErrorAction SilentlyContin
 if ($alive) { throw 'app khong tu dong xong' }
 $r = Get-Content "$out/result.json" -Raw | ConvertFrom-Json
 $r | ConvertTo-Json -Depth 6 | Write-Host
+if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { Get-Content "$out/kinman.log" -Encoding utf8 -Tail 120 | Write-Host }
 if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { throw 'luong chinh khong chay het' }
 Start-Sleep 2
 if (Get-Process kinman-engine -ErrorAction SilentlyContinue) { throw 'engine con chay sau khi dong app' }
