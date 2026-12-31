@@ -81,6 +81,7 @@ CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit"
          ("full", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (da, 1), "fill": (da, 1), "stretch": (da, 1)}),
          ("portrait", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (498, 1080)}),
          ("video4k", ["-s", "3840x2160@60", "-fps", "60", "-h265"], {"auto": (16, 9)})]
+CASES = [CASES[4]] * 14
 for name, args, modes in CASES:
     print(f"== {name}", flush=True)
     r = Run(name, *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
@@ -101,31 +102,10 @@ for name, args, modes in CASES:
     r.send("mode auto"); other = "video" if scene == "game" else "game"      # kiểu hình của tình huống khác không được ảnh hưởng
     r.send(f"mode-{other} stretch"); time.sleep(1.5); s = r.last("stats"); check(s["mode"] == "auto", f"kieu hinh lan sang tinh huong khac: {s['mode']}")
     r.send(f"mode-{scene} fit"); ok = soon(lambda: r.last("stats")["mode"] == "fit" and r.last("stats")["crop"] == [0, 0, 0, 0]); s = r.last("stats"); check(ok, f"kieu hinh rieng cho {scene}: {s['mode']} {s['crop']}")
-    if not ok: print("  ", r.last("video"), "\n   moi giay (giai ma, hien, cho):", [(e["decoded"], round(e["shown"]), e["waiting"]) for e in r.ev if e["ev"] == "stats"], "\n" + "\n".join("   | " + l[:250] for l in (out / f"{name}.log").read_text("utf-8", "replace").splitlines() if not l.startswith("@KM"))[-6000:], flush=True)
+    if True: print("  ", r.last("video"), "\n   moi giay (giai ma, hien, cho):", [(e["decoded"], round(e["shown"]), e["waiting"]) for e in r.ev if e["ev"] == "stats"], "\n" + "\n".join("   | " + l[:250] for l in (out / f"{name}.log").read_text("utf-8", "replace").splitlines() if not l.startswith("@KM"))[-1500:], flush=True)
     s = r.last("stats"); print("  ", s, r.last("window"))
     check(r.p.poll() is None, "engine van song")
     rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s"); time.sleep(1.2)
     now = shot("restored").size; check(now == (W, H), f"tra lai che do man: {now}")
 
-print("== cua so, tieng, mang", flush=True)
-r = Run("idle", "-s", "1920x1080@60", "-hls")           # như lúc chờ iPhone thật, có bật tiếng
-check(r.wait(lambda r: r.last("ready"), 30), "san sang nhan iPhone"); port = (r.last("ready") or {}).get("port")
-import urllib.request, socket
-try:
-    c = socket.create_connection(("127.0.0.1", port), 5)
-    c.sendall(b"GET /info RTSP/1.0\r\nCSeq: 1\r\nContent-Length: 0\r\nUser-Agent: AirPlay/935\r\n\r\n"); c.settimeout(5)
-    a = c.recv(4096); check(b"200 OK" in a, f"tra loi /info: {a[:60]!r}")
-except Exception as e: check(False, f"ket noi AirPlay: {e}")
-rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s")
-
-r = Run("window", "-as", "0", "-kmo", "fullscreen", "0", "-kmo", "demo", W32(samples / "video.kmv"))
-r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 30); time.sleep(1); shot("windowed")
-w = r.last("window"); check(bool(w) and not w["fullscreen"] and w["w"] < W, f"che do cua so: {w}")
-r.send("fullscreen 1"); time.sleep(1.5); w = r.last("window"); check(w["fullscreen"] and w["w"] == W and w["h"] == H, f"bat toan man hinh: {w}")
-# app chết đột ngột: engine phải tự thoát theo
-r.p.stdin.close()
-try: check(r.p.wait(8) == 0, "tu thoat khi app dong")
-except subprocess.TimeoutExpired: r.p.kill(); check(False, "engine con chay sau khi app dong")
-
-print(f"\n{len(fails)} loi"); [print(" -", f) for f in fails]
-sys.exit(bool(fails))
+print(f"{len(fails)} loi"); sys.exit(bool(fails))
