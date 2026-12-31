@@ -54,7 +54,7 @@ if (!$oldExe) { throw "khong cai duoc vao $dir" }
 Write-Host "Ban cu: $oldExe $((Get-Item $oldExe).VersionInfo.ProductVersion)"
 # bản phát hành phải tìm đúng repo; sau đó trỏ sang GitHub giả để thử trọn đường Releases mà không cần phát hành thật
 $yml = Get-Content "$dir\resources\app-update.yml" -Raw
-if ($yml -notmatch 'provider: github' -or $yml -notmatch 'owner: hvuuuu' -or $yml -notmatch 'repo: kinman') { throw "app-update.yml sai: $yml" }
+if ($yml -notmatch 'provider: github' -or $yml -notmatch 'owner: hvuuuu' -or $yml -notmatch 'repo: (kinman|Brimcast)') { throw "app-update.yml sai: $yml" }
 Set-Content "$dir\resources\app-update.yml" "provider: github`nowner: hvuuuu`nrepo: kinman`nhost: 127.0.0.1:8123`nprotocol: http`nupdaterCacheDirName: kinman-updater"
 $web = Start-Process python -ArgumentList "`"$root/app/test/fake_github.py`"", "`"$root/app/dist`"", $new, '8123' -PassThru -WindowStyle Hidden
 try {
@@ -70,6 +70,7 @@ try {
 Copy-Item "$env:APPDATA\KinMan-test\kinman.log" "$out/update.log" -ErrorAction SilentlyContinue
 Get-Content "$out/update.log" -Encoding utf8 | Select-String 'update|Update|bộ cài|cập nhật' | Write-Host
 if (!$ok) { throw 'cap nhat trong app khong xong' }
+if ((Get-Content "$dir\resources\app-update.yml" -Raw) -notmatch 'repo: Brimcast') { throw 'ban moi chua tro sang repo Brimcast' }
 if ($oldExe -ne $exe) {
   if (Test-Path $oldExe) { throw 'con sot app ten cu' }
   if ((netsh advfirewall firewall show rule name="Kin Man" | Out-String) -match 'Kin Man') { throw 'con sot luat tuong lua ten cu' }

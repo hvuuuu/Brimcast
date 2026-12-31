@@ -235,18 +235,16 @@ static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer dat
 }
 
 /* Máy giải mã không kịp thì sink báo ngược lên "đang trễ X", bộ giải mã bỏ mọi khung trong 2X tới. X cứ lớn dần
- * nên cuối cùng không còn khung nào ra: hình đứng hẳn. Chặn X lại để lúc quá tải vẫn có hình, chỉ là thưa. */
+ * nên cuối cùng không còn khung nào ra: hình đứng hẳn, đổi kiểu hình cũng không ăn. Trễ ít thì để bỏ bớt cho kịp;
+ * trễ nhiều thì chặn lời báo, khung nào giải mã xong vẫn đi tiếp và sink hiện ít nhất mỗi giây một khung. */
 #define MAX_LATE (100 * GST_MSECOND)
 static GstPadProbeReturn on_qos(GstPad *pad, GstPadProbeInfo *pi, gpointer d) {
     (void) pad; (void) d;
     GstEvent *e = GST_PAD_PROBE_INFO_EVENT(pi);
     if (GST_EVENT_TYPE(e) != GST_EVENT_QOS) return GST_PAD_PROBE_OK;
-    GstQOSType t; gdouble prop; GstClockTimeDiff diff; GstClockTime ts;
-    gst_event_parse_qos(e, &t, &prop, &diff, &ts);
-    if (diff <= (GstClockTimeDiff) MAX_LATE) return GST_PAD_PROBE_OK;
-    GST_PAD_PROBE_INFO_DATA(pi) = gst_event_new_qos(t, prop, MAX_LATE, ts);
-    gst_event_unref(e);
-    return GST_PAD_PROBE_OK;
+    GstClockTimeDiff diff;
+    gst_event_parse_qos(e, NULL, NULL, &diff, NULL);
+    return diff > (GstClockTimeDiff) MAX_LATE ? GST_PAD_PROBE_DROP : GST_PAD_PROBE_OK;
 }
 
 static GstElement *find_sink(GstElement *pipeline) {

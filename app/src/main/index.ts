@@ -13,7 +13,7 @@ import { buildReport, rotate } from './report'
 import { load, merge, save } from './settings'
 import { runInstaller, Updater } from './update'
 
-const REPO = 'https://github.com/hvuuuu/kinman'
+const REPO = 'https://github.com/hvuuuu/Brimcast'
 // test tự động: --shot=<thư mục> chụp giao diện rồi thoát
 const shotDir = process.argv.find((a) => a.startsWith('--shot='))?.slice(7)
 
