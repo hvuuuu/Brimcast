@@ -1,13 +1,15 @@
 import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
+import electronUpdater from 'electron-updater'
 import type { Notice, Sample, Settings, State } from '../shared/types'
 import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
 import { Engine } from './engine'
 import type { EngineEvent } from './protocol'
 import { load, merge, save } from './settings'
+import { runInstaller, Updater } from './update'
 
 const REPO = 'https://github.com/hvuuuu/kinman'
 // test tự động: --shot=<thư mục> chụp giao diện rồi thoát
@@ -35,7 +37,8 @@ async function main(): Promise<void> {
 
   const state: State = {
     settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
-    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, version: app.getVersion()
+    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, version: app.getVersion(),
+    update: { phase: 'none', version: '', percent: 0 }
   }
   const watch = new LoadWatch()
   let win: BrowserWindow | null = null
@@ -96,7 +99,7 @@ async function main(): Promise<void> {
   function onEvent(e: EngineEvent): void {
     if (e.ev !== 'stats') log(`@ ${JSON.stringify(e)}`)
     switch (e.ev) {
-      case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; push(); break
+      case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; push(); updater.resume(); break
       case 'client': state.client = e.name; push(); break
       case 'connections': links = e.n; if (e.n === 0) { state.client = ''; push() } break
       case 'stream':
@@ -106,6 +109,7 @@ async function main(): Promise<void> {
         else idle = setTimeout(() => {
           if (state.phase !== 'streaming') return
           state.phase = 'waiting'; state.stats = null; push()
+          updater.resume()
           if (state.needsReconnect && !state.demo) void start()
         }, links > 0 ? 2500 : 0)
         break
@@ -157,6 +161,20 @@ async function main(): Promise<void> {
     push()
   }
 
+  /* ---------- cập nhật ---------- */
+  const feed = electronUpdater.autoUpdater
+  feed.disableWebInstaller = true
+  feed.logger = { info: (m: unknown) => log(`cập nhật: ${m}`), warn: (m: unknown) => log(`cập nhật: ${m}`), error: () => {} }
+  const updater = new Updater({
+    feed,
+    canInstall: process.platform === 'win32' && existsSync(join(dirname(process.execPath), 'Uninstall Kin Man.exe')),
+    busy: () => state.phase === 'streaming' && !state.demo,
+    changed: (u) => { state.update = u; push() },
+    log,
+    run: (file) => runInstaller(join(process.resourcesPath, 'elevate.exe'), file, log),
+    quit: () => app.quit()
+  })
+
   /* ---------- bảng số liệu nổi trên hình ---------- */
   function placeHud(): void {
     if (!hud || hud.isDestroyed() || noWindow) return
@@ -207,6 +225,11 @@ async function main(): Promise<void> {
   })
   ipcMain.handle('reconnect', () => { state.demo = null; crashes = 0; state.notice = null; return start() })
   ipcMain.handle('dismiss', () => notice(null))
+  ipcMain.handle('update', () => {
+    if (state.update.phase === 'ready') return updater.install()
+    if (state.update.phase === 'available') return shell.openExternal(`${REPO}/releases/latest`)
+    updater.check(true)
+  })
   ipcMain.handle('help', (_e, w: string) => shell.openExternal(w === 'issues' ? `${REPO}/issues` : REPO))
 
   await loadPage(win, 'index.html')
@@ -217,7 +240,22 @@ async function main(): Promise<void> {
   const changed = (): void => { clearTimeout(t); t = setTimeout(() => void refresh(), 800) }
   screen.on('display-added', changed); screen.on('display-removed', changed); screen.on('display-metrics-changed', changed)
   await start()
-  if (shotDir) await shots(shotDir)
+  if (shotDir && process.argv.includes('--update')) await tryUpdate(shotDir)
+  else if (shotDir) await shots(shotDir)
+  else { setTimeout(() => updater.check(), 5000); setInterval(() => updater.check(), 6 * 3600_000) }
+
+  /** Test trong CI: đợi tải xong, chụp, rồi bấm cập nhật như người dùng. */
+  async function tryUpdate(dir: string): Promise<void> {
+    mkdirSync(dir, { recursive: true })
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    updater.check(true)
+    for (let i = 0; i < 1200 && state.update.phase !== 'ready' && state.update.phase !== 'failed'; i++) await wait(100)
+    await wait(500)
+    try { if (win && !noWindow) writeFileSync(join(dir, 'app-update.png'), (await win.webContents.capturePage()).toPNG()) } catch { /* chỉ để xem */ }
+    writeFileSync(join(dir, 'update.json'), JSON.stringify(state.update))
+    if (state.update.phase === 'ready') await updater.install()
+    else app.quit()
+  }
 
   /** Đi qua các màn hình chính và chụp lại; dùng trong CI. */
   async function shots(dir: string): Promise<void> {

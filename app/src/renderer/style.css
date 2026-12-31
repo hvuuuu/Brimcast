@@ -23,6 +23,7 @@ h1 small { font-size: 14px; font-weight: 400; color: var(--soft); overflow: hidd
 .dot.failed { background: #cf3f35; }
 .notice { grid-column: 1 / -1; background: var(--warn-bg); color: var(--warn-ink); padding: 10px 12px; border-radius: 4px; display: flex; gap: 14px; align-items: center; justify-content: space-between; }
 .notice p { margin: 0; }
+.notice.update { background: var(--act); color: var(--act-ink); }
 
 button, select, input { font: inherit; color: inherit; }
 button { background: none; border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
@@ -78,7 +79,7 @@ select, input:not([type]) { width: 100%; padding: 6px 8px; border: 1px solid var
 .custom .check { grid-column: 1 / -1; }
 .field { display: block; }
 aside details { display: grid; } aside details[open] summary { margin-bottom: 10px; } aside details > label { margin-top: 9px; }
-footer { margin-top: auto; display: flex; gap: 12px; color: var(--soft); font-size: 12.5px; }
+footer { margin-top: auto; padding-top: 16px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--soft); font-size: 12.5px; }
 footer button { border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 
 body.hud { background: transparent; }

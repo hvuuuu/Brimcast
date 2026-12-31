@@ -10,6 +10,8 @@ Chiếu màn iPhone lên màn hình Windows qua wifi, tự bỏ viền đen đ�
 2. Cho iPhone và máy tính vào cùng một wifi, mở app.
 3. Trên iPhone: Trung tâm điều khiển, **Phản chiếu màn hình**, chọn **Kín Màn**.
 
+Có bản mới thì app tự tải về từ Releases rồi hiện nút **Cập nhật**; bấm là ghi đè đúng thư mục cũ, giữ nguyên cài đặt. Bản zip không tự cập nhật, chỉ báo.
+
 | Kiểu hình | Làm gì |
 |---|---|
 | Tự động | Phủ kín màn khi xoay ngang: bỏ viền đen quanh video; game và app thì cắt 6% mỗi bên rồi kéo cao thêm khoảng 7%. Phim màn rộng giữ đúng tỉ lệ |
@@ -28,7 +30,7 @@ Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S`
 
 ## English
 
-Free iPhone screen mirroring for Windows that removes the black bars, so videos fill your monitor. Nothing to install on the iPhone. Install from [Releases](../../releases), join the same wifi, then choose **Kín Màn** in Screen Mirroring. The app has an English interface. DRM apps such as Netflix show a black picture because they block mirroring.
+Free iPhone screen mirroring for Windows that removes the black bars, so videos fill your monitor. Nothing to install on the iPhone. Install from [Releases](../../releases), join the same wifi, then choose **Kín Màn** in Screen Mirroring. The app has an English interface and updates itself in place when you choose **Update**. DRM apps such as Netflix show a black picture because they block mirroring.
 
 ## Tự build
 

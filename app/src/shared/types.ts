@@ -62,6 +62,13 @@ export interface State {
   needsReconnect: boolean
   notice: Notice | null
   version: string
+  update: Update
+}
+
+export interface Update {
+  phase: 'none' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'installing' | 'failed'
+  version: string
+  percent: number
 }
 
 export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash'
@@ -73,5 +80,7 @@ export interface Api {
   reconnect(): Promise<void>
   dismiss(): Promise<void>
   openHelp(what: 'repo' | 'issues'): Promise<void>
+  /** kiểm tra, cài, hoặc mở trang tải, tuỳ đang ở bước nào */
+  update(): Promise<void>
   onState(fn: (s: State) => void): () => void
 }

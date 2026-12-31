@@ -4,6 +4,7 @@ import { cleanName, effectiveTier, qualityFor, sessionArgs } from '../src/main/a
 import { type EngineEvent, LineReader } from '../src/main/protocol'
 import { defaults, merge } from '../src/main/settings'
 import { coverage, cropFor, place, SAMPLES } from '../src/shared/geometry'
+import { type Feed, Updater } from '../src/main/update'
 import type { Monitor, Stats } from '../src/shared/types'
 
 const mon = (h: number): Monitor => ({ id: '\\\\.\\DISPLAY1', name: '', primary: true, x: 0, y: 0, w: (h * 16) / 9, h, hz: 60, modes: [[(h * 16) / 9, h, 60]] })
@@ -67,4 +68,31 @@ describe('hình minh hoạ khớp với engine', () => {
   it('phim màn rộng giữ đúng tỉ lệ', () => { expect(cropFor('auto', 2868, 1320, SAMPLES.film.bars, da)).toEqual({ crop: SAMPLES.film.bars, stretch: false }) })
   it('video hơi lệch 16:9 vẫn kín', () => { const c = cropFor('auto', 3840, 1768, [280, 0, 280, 0], da); expect(coverage(c.stretch, 3840, 1768, c.crop, [280, 0, 280, 0], da)).toBeCloseTo(1) })
   it('cầm dọc không bị Phủ kín cắt', () => { expect(cropFor('fill', 1320, 2868, [0, 0, 0, 0], da).crop).toEqual([0, 0, 0, 0]) })
+})
+
+describe('cập nhật', () => {
+  const make = (o: { canInstall?: boolean; busy?: boolean; allow?: boolean } = {}) => {
+    const on: Record<string, (x: never) => void> = {}; const calls: string[] = []; const env = { busy: o.busy ?? false, allow: o.allow ?? true }
+    const feed = { autoDownload: true, autoInstallOnAppQuit: true, on: (e: string, f: (x: never) => void) => { on[e] = f }, checkForUpdates: async () => { calls.push('check'); return {} }, downloadUpdate: async () => { calls.push('download') } } as unknown as Feed
+    const u = new Updater({ feed, canInstall: o.canInstall ?? true, busy: () => env.busy, changed: () => {}, log: () => {}, run: async (f) => { calls.push(`run ${f}`); return env.allow }, quit: () => calls.push('quit') })
+    return { u, calls, env, feed, emit: (e: string, x: unknown) => on[e]!(x as never) }
+  }
+  it('tải ngầm rồi đợi người dùng bấm, không tự cài lúc thoát', async () => {
+    const m = make(); m.u.check(); m.emit('update-available', { version: '9.0.0' }); m.emit('update-downloaded', { version: '9.0.0', downloadedFile: 'x.exe' })
+    expect(m.u.state).toMatchObject({ phase: 'ready', version: '9.0.0' }); expect(m.feed.autoInstallOnAppQuit).toBe(false); expect(m.calls).toEqual(['check', 'download'])
+    await m.u.install(); expect(m.calls).toEqual(['check', 'download', 'run x.exe', 'quit'])
+  })
+  it('đang chiếu thì đợi chiếu xong mới tải', () => {
+    const m = make({ busy: true }); m.u.check(); m.emit('update-available', { version: '9.0.0' }); expect(m.calls).toEqual(['check'])
+    m.env.busy = false; m.u.resume(); expect(m.calls).toEqual(['check', 'download'])
+  })
+  it('không cho quyền thì app vẫn mở và bấm lại được', async () => {
+    const m = make({ allow: false }); m.emit('update-downloaded', { version: '9.0.0', downloadedFile: 'x.exe' })
+    await m.u.install(); expect(m.calls).not.toContain('quit'); expect(m.u.state.phase).toBe('ready')
+  })
+  it('tự kiểm tra mà lỗi thì im lặng, bấm tay thì báo', () => {
+    const m = make(); m.u.check(); m.emit('error', new Error('mạng')); expect(m.u.state.phase).toBe('none')
+    m.u.check(true); m.emit('error', new Error('mạng')); expect(m.u.state.phase).toBe('failed')
+  })
+  it('bản zip chỉ báo, không tải', () => { const m = make({ canInstall: false }); m.u.check(); m.emit('update-available', { version: '9.0.0' }); expect(m.calls).toEqual(['check']); expect(m.u.state.phase).toBe('available') })
 })

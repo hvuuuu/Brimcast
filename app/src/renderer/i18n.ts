@@ -41,7 +41,12 @@ const vi = {
   help: ['Tắt VPN trên cả iPhone lẫn máy tính.', 'Hai máy phải chung một mạng. Wifi khách thường chặn các máy thấy nhau.', 'Nếu Windows hỏi về tường lửa, chọn cho phép.'],
   drm: 'Netflix và các app phim có bản quyền sẽ ra màn đen, do app đó chặn.',
   keys: 'Trên cửa sổ hình: F toàn màn hình, M đổi kiểu hình, S số liệu, Esc thu nhỏ',
-  source: 'Mã nguồn', report: 'Báo lỗi'
+  source: 'Mã nguồn', report: 'Báo lỗi',
+  check: 'Kiểm tra bản mới', checking: 'Đang kiểm tra', latest: 'Đang dùng bản mới nhất', checkFailed: 'Không kiểm tra được, thử lại',
+  downloading: (v: string, p: number) => `Đang tải bản ${v}: ${p}%`,
+  updateReady: (v: string) => `Đã tải xong bản ${v}. Khi bấm Cập nhật, app đóng lại rồi tự mở bản mới. Windows hỏi quyền thì chọn Có.`,
+  updateNow: 'Cập nhật', updating: 'Đang cập nhật',
+  updateFound: (v: string) => `Đã có bản ${v}.`, download: 'Mở trang tải'
 }
 
 const en: typeof vi = {
@@ -85,7 +90,12 @@ const en: typeof vi = {
   help: ['Turn off VPN on both the iPhone and the PC.', 'Both must be on one network. Guest wifi often hides devices from each other.', 'If Windows asks about the firewall, choose Allow.'],
   drm: 'Netflix and other protected film apps show a black picture. Those apps block mirroring.',
   keys: 'On the picture window: F full screen, M picture mode, S stats, Esc shrink',
-  source: 'Source code', report: 'Report a problem'
+  source: 'Source code', report: 'Report a problem',
+  check: 'Check for updates', checking: 'Checking', latest: 'You have the latest version', checkFailed: 'Couldn’t check, try again',
+  downloading: (v, p) => `Downloading ${v}: ${p}%`,
+  updateReady: (v) => `Version ${v} is downloaded. Choosing Update closes the app and opens the new version. If Windows asks for permission, choose Yes.`,
+  updateNow: 'Update', updating: 'Updating',
+  updateFound: (v) => `Version ${v} is available.`, download: 'Open download page'
 }
 export const text: Record<Lang, typeof vi> = { vi, en }
 export type Text = typeof vi

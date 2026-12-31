@@ -59,10 +59,24 @@ function Status({ s, t }: { s: State; t: Text }) {
             : <button type="button" onClick={() => void api.dismiss()}>{t.close}</button>}
         </div>
       )}
+      <UpdateNotice s={s} t={t} />
       {s.needsReconnect && s.phase === 'streaming' && (
         <div className="notice" role="status"><p>{t.reconnectNeeded}</p><button type="button" onClick={() => void api.reconnect()}>{t.reconnect}</button></div>
       )}
     </header>
+  )
+}
+
+function UpdateNotice({ s, t }: { s: State; t: Text }) {
+  const { phase, version } = s.update
+  if (phase !== 'ready' && phase !== 'installing' && phase !== 'available') return null
+  return (
+    <div className="notice update" role="status">
+      <p>{phase === 'available' ? t.updateFound(version) : t.updateReady(version)}</p>
+      {phase === 'available'
+        ? <button type="button" onClick={() => void api.update()}>{t.download}</button>
+        : <button type="button" disabled={phase === 'installing'} onClick={() => void api.update()}>{phase === 'installing' ? t.updating : t.updateNow}</button>}
+    </div>
   )
 }
 
@@ -170,11 +184,21 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
       </details>
       <footer>
         <span>{s.version}</span>
+        <Check4Update s={s} t={t} />
         <button type="button" onClick={() => void api.openHelp('repo')}>{t.source}</button>
         <button type="button" onClick={() => void api.openHelp('issues')}>{t.report}</button>
       </footer>
     </>
   )
+}
+
+function Check4Update({ s, t }: { s: State; t: Text }) {
+  const { phase, version, percent } = s.update
+  if (phase === 'checking') return <span>{t.checking}</span>
+  if (phase === 'latest') return <span>{t.latest}</span>
+  if (phase === 'downloading') return <span>{t.downloading(version, percent)}</span>
+  if (phase !== 'none' && phase !== 'failed') return null
+  return <button type="button" onClick={() => void api.update()}>{phase === 'failed' ? t.checkFailed : t.check}</button>
 }
 
 /** Chỉ lưu khi gõ xong, vì đổi tên phải khởi động lại phần nhận hình. */

@@ -13,12 +13,12 @@ win:
   artifactName: KinMan-Portable-${version}.${ext}
   icon: build/icon.ico
   target: [{ target: nsis, arch: x64 }, { target: zip, arch: x64 }]
-publish: null
+publish: { provider: github, owner: hvuuuu, repo: kinman }
 nsis:
-  differentialPackage: false
   oneClick: false
   perMachine: true
-  allowToChangeInstallationDirectory: true
+  # trang chọn thư mục nằm trong installer.nsh, chỉ hiện ở lần cài đầu
+  allowToChangeInstallationDirectory: false
   installerLanguages: [vi_VN, en_US]
   shortcutName: Kín Màn
   artifactName: KinMan-Setup-${version}.${ext}

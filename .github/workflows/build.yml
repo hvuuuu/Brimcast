@@ -48,7 +48,8 @@ jobs:
           npm run typecheck
           npm test
           npm run dist
-      - name: Cài thử, chạy app, gỡ
+          npx electron-builder --win nsis --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=dist-old
+      - name: Cài thử, chạy app, gỡ, cập nhật
         if: always()
         shell: pwsh
         run: ./app/test/installed.ps1
@@ -61,6 +62,8 @@ jobs:
           path: |
             app/dist/*.exe
             app/dist/*.zip
+            app/dist/*.blockmap
+            app/dist/latest.yml
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -72,5 +75,5 @@ jobs:
         with: { name: KinMan-windows }
       - run: |
           sha256sum *.exe *.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Kín Màn $GITHUB_REF_NAME" --generate-notes *.exe *.zip SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Kín Màn $GITHUB_REF_NAME" --generate-notes *.exe *.zip *.blockmap latest.yml SHA256SUMS.txt
         env: { GH_TOKEN: '${{ github.token }}' }

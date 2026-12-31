@@ -37,4 +37,30 @@ Start-Process "$dir\Uninstall Kin Man.exe" -ArgumentList '/S' -Wait; Start-Sleep
 if (Test-Path "$dir\Kin Man.exe") { throw 'go khong sach' }
 if ((netsh advfirewall firewall show rule name="Kin Man" | Out-String) -match 'Kin Man') { throw 'con sot luat tuong lua' }
 Write-Host 'Cai, chay, go: dat'
+
+# Cập nhật trong app: bản cũ nằm ở thư mục tự chọn, máy chủ giả phát bản vừa build.
+$old = Get-ChildItem "$root/app/dist-old/KinMan-Setup-*.exe" | Select-Object -First 1
+$new = (Get-Content "$root/app/package.json" -Raw | ConvertFrom-Json).version
+$dir = 'C:\Do choi\May chieu'; $exe = "$dir\Kin Man.exe"
+Start-Process $old.FullName -ArgumentList '/S', "/D=$dir" -Wait
+if (!(Test-Path $exe)) { throw "khong cai duoc vao $dir" }
+Write-Host "Ban cu: $((Get-Item $exe).VersionInfo.ProductVersion)"
+Set-Content "$dir\resources\app-update.yml" "provider: generic`nurl: http://127.0.0.1:8123`nupdaterCacheDirName: kinman-updater"
+$web = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1' -WorkingDirectory "$root/app/dist" -PassThru -WindowStyle Hidden
+try {
+  Start-Process $exe -ArgumentList '--lang=vi', "--shot=$($out -replace '/','\')", '--update'
+  $end = (Get-Date).AddMinutes(4); $ok = $false
+  while (!$ok -and (Get-Date) -lt $end) {
+    Start-Sleep 2
+    # bản mới đã nằm đúng chỗ, tự mở lại và phần nhận hình đã chạy
+    $ok = (Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -like "$new*" -and
+      (Get-Process 'Kin Man' -ErrorAction SilentlyContinue) -and (Get-Process kinman-engine -ErrorAction SilentlyContinue)
+  }
+} finally { Stop-Process $web -Force }
+Copy-Item "$env:APPDATA\KinMan-test\kinman.log" "$out/update.log" -ErrorAction SilentlyContinue
+Get-Content "$out/update.log" -Encoding utf8 | Select-String 'update|Update|bộ cài|cập nhật' | Write-Host
+if (!$ok) { throw 'cap nhat trong app khong xong' }
+if (Test-Path "$env:ProgramFiles\Kin Man\Kin Man.exe") { throw 'cap nhat vao nham thu muc' }
+Get-Process 'Kin Man' | Stop-Process -Force; Start-Sleep 3
+Write-Host "Cap nhat trong app len ${new}: dat"
 exit 0

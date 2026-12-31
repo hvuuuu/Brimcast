@@ -1,7 +1,7 @@
 {
   "name": "kinman",
   "productName": "Kin Man",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Chiếu màn iPhone lên màn hình Windows, kín màn, miễn phí.",
   "author": "hvuuuu",
   "license": "GPL-3.0-or-later",
@@ -29,5 +29,13 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
   }
 }
