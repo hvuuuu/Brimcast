@@ -48,7 +48,20 @@ jobs:
           npm run typecheck
           npm test
           npm run dist
-          npx electron-builder --win nsis --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=dist-old'
+      - name: Bản đang phát hành, để thử cập nhật lên bản này
+        if: always()
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p app/dist-old
+          new=$(node -p "require('./app/package.json').version")
+          old=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' | grep -vx "v$new" | head -1 || true)
+          if [ -n "$old" ]; then
+            gh release download "$old" -p 'KinMan-Setup-*.exe' -D app/dist-old
+          else
+            cd app && npx electron-builder --win nsis --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=dist-old
+          fi
+          ls app/dist-old 2>/dev/null || ls dist-old
       - name: Cài thử, chạy app, gỡ, cập nhật
         if: always()
         shell: pwsh

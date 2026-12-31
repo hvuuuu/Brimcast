@@ -32,6 +32,9 @@ $r | ConvertTo-Json -Depth 6 | Write-Host
 if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { Get-Content "$out/kinman.log" -Encoding utf8 -Tail 120 | Write-Host }
 if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { throw 'luong chinh khong chay het' }
 if (!$r.theme[0] -or $r.theme[1]) { throw 'doi sang/toi khong an' }
+if ($r.scenes.scene -ne 'game' -or $r.scenes.mode -ne 'fit' -or $r.scenes.saved.video -ne 'auto' -or $r.scenes.saved.game -ne 'fit') { throw 'kieu hinh theo tinh huong sai' }
+$rep = Get-Content (Get-ChildItem "$out/KinMan-log-*.txt" | Select-Object -First 1) -Raw -Encoding utf8
+if ($rep -notmatch 'engine' -or $rep -match [regex]::Escape($env:COMPUTERNAME)) { throw 'nhat ky thieu hoac con lo ten may' }
 Start-Sleep 2
 if (Get-Process kinman-engine -ErrorAction SilentlyContinue) { throw 'engine con chay sau khi dong app' }
 

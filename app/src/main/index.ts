@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
-import { hostname } from 'node:os'
-import { dirname, join } from 'node:path'
+import { hostname, release } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import type { Notice, Sample, Settings, State } from '../shared/types'
@@ -8,6 +8,7 @@ import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
 import { Engine } from './engine'
 import type { EngineEvent } from './protocol'
+import { buildReport, rotate } from './report'
 import { load, merge, save } from './settings'
 import { runInstaller, Updater } from './update'
 
@@ -30,14 +31,15 @@ async function main(): Promise<void> {
   mkdirSync(data, { recursive: true })
   const settingsFile = join(data, 'settings.json')
   const logFile = join(data, 'kinman.log')
-  writeFileSync(logFile, `Kin Man ${app.getVersion()} ${new Date().toISOString()}\n`)
+  const header = (): string => `Kin Man ${app.getVersion()} ${new Date().toISOString()}`
+  rotate(logFile, header())
   const log = (l: string): void => {
-    try { if (statSync(logFile).size < 5e6) appendFileSync(logFile, `${new Date().toISOString().slice(11, 23)} ${l}\n`) } catch { /* đĩa đầy: bỏ qua */ }
+    try { if (statSync(logFile).size > 4e6) rotate(logFile, `${header()} (tiếp)`); appendFileSync(logFile, `${new Date().toISOString().slice(11, 23)} ${l}\n`) } catch { /* đĩa đầy: bỏ qua */ }
   }
 
   const state: State = {
     settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
-    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, version: app.getVersion(),
+    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, logSaved: '', version: app.getVersion(),
     update: { phase: 'none', version: '', percent: 0 }
   }
   nativeTheme.themeSource = state.settings.theme      // CSS đọc qua prefers-color-scheme
@@ -82,7 +84,7 @@ async function main(): Promise<void> {
   async function start(): Promise<void> {
     if (!engine.installed) { state.phase = 'failed'; notice('engine-missing'); return }
     video = null; links = 0; clearTimeout(idle)
-    Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false })
+    Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false }); offer(null)
     push()
     const args = sessionArgs(state.settings, monitor())
     runningArgs = args.join('\n')
@@ -92,6 +94,14 @@ async function main(): Promise<void> {
     // lần đầu GStreamer phải quét plugin nên có thể lâu; quá 45 giây là treo
     clearTimeout(slowStart)
     slowStart = setTimeout(() => { if (state.phase === 'starting') { log('engine không sẵn sàng sau 45 giây'); engine.kill() } }, 45000)
+  }
+
+  /** Độ phân giải chốt lúc iPhone kết nối nên không hạ giữa chừng được: mời bấm R để kết nối lại ở mức thấp hơn. */
+  let offerTimer: NodeJS.Timeout | undefined
+  function offer(tier: number | null): void {
+    clearTimeout(offerTimer)
+    state.offer = tier === null ? null : { height: TIERS[tier]!.height, fps: TIERS[tier]!.fps }
+    if (tier !== null) offerTimer = setTimeout(() => { offer(null); push() }, 30000)
   }
 
   let idle: NodeJS.Timeout | undefined
@@ -109,7 +119,7 @@ async function main(): Promise<void> {
         // đang chuyển giữa phản chiếu và YouTube thì hình tắt chừng một giây rồi có lại, đừng vội coi là xong
         else idle = setTimeout(() => {
           if (state.phase !== 'streaming') return
-          state.phase = 'waiting'; state.stats = null; push()
+          state.phase = 'waiting'; state.stats = null; offer(null); push()
           updater.resume()
           if (state.needsReconnect && !state.demo) void start()
         }, links > 0 ? 2500 : 0)
@@ -126,17 +136,19 @@ async function main(): Promise<void> {
             save(settingsFile, state.settings)
             state.needsReconnect = true
             state.notice = 'downgraded'
+            offer(t + 1)
           }
         }
         push(); break
       }
-      case 'mode': if (state.settings.mode !== e.mode) { state.settings.mode = e.mode; save(settingsFile, state.settings) } push(); break
+      case 'mode': if (state.settings.modes[e.scene] !== e.mode) { state.settings.modes[e.scene] = e.mode; save(settingsFile, state.settings) } push(); break
       case 'window':
         video = e
         if (e.visible && state.settings.fullscreen !== e.fullscreen) { state.settings.fullscreen = e.fullscreen; save(settingsFile, state.settings) }
         push(); break
       case 'key':
         if (e.key === 'stats') void apply({ hud: !state.settings.hud })
+        else if (e.key === 'lower') { if (state.offer) { state.notice = null; void start() } }
         else { state.demo = null; void start() }      // đóng cửa sổ hình = ngắt kết nối
         break
       case 'error':
@@ -181,10 +193,10 @@ async function main(): Promise<void> {
   function placeHud(): void {
     if (!hud || hud.isDestroyed() || noWindow) return
     const v = video
-    if (!v?.visible || !state.settings.hud || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
+    if (!v?.visible || (!state.settings.hud && !state.offer) || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
     const r = { x: v.x, y: v.y, width: v.w, height: v.h }
     const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r
-    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: 250, height: 92 }
+    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: state.offer ? 400 : 250, height: state.offer ? 190 : 92 }
     const c = hud.getBounds()
     if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) hud.setBounds(b)
     if (!hud.isVisible()) { hud.showInactive(); hud.setAlwaysOnTop(true, 'screen-saver') }
@@ -201,7 +213,7 @@ async function main(): Promise<void> {
   const backdrop = (): string => (nativeTheme.shouldUseDarkColors ? '#141c2c' : '#e6eaf0')
   nativeTheme.on('updated', () => { if (win && !win.isDestroyed()) win.setBackgroundColor(backdrop()) })
   win = new BrowserWindow({
-    width: 1000, height: 700, minWidth: 820, minHeight: 600, show: false, title: 'Kín Màn', autoHideMenuBar: true,
+    width: 1000, height: 750, minWidth: 820, minHeight: 600, show: false, title: 'Kín Màn', autoHideMenuBar: true,
     backgroundColor: backdrop(), webPreferences: prefs
   })
   win.removeMenu()
@@ -228,13 +240,27 @@ async function main(): Promise<void> {
     await start()
   })
   ipcMain.handle('reconnect', () => { state.demo = null; crashes = 0; state.notice = null; return start() })
-  ipcMain.handle('dismiss', () => notice(null))
+  ipcMain.handle('dismiss', () => { state.logSaved = ''; notice(null) })
+  const saveLog = (dir: string): string => {
+    const name = `KinMan-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`
+    const file = join(dir, name)
+    const { preset, autoTier, modes, youtube } = state.settings
+    const own = state.settings.name.startsWith('Kín Màn') ? [] : [state.settings.name]
+    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube })], [hostname(), ...own]))
+    return file
+  }
+  ipcMain.handle('save-log', () => {
+    try {
+      const file = saveLog(app.getPath('downloads'))
+      state.logSaved = basename(file); shell.showItemInFolder(file); push()
+    } catch (e) { log(`không lưu được nhật ký: ${e}`); notice('log-failed') }
+  })
   ipcMain.handle('update', () => {
     if (state.update.phase === 'ready') return updater.install()
     if (state.update.phase === 'available') return shell.openExternal(`${REPO}/releases/latest`)
     updater.check(true)
   })
-  ipcMain.handle('help', (_e, w: string) => shell.openExternal(w === 'issues' ? `${REPO}/issues` : REPO))
+  ipcMain.handle('help', (_e, w: string) => shell.openExternal(w === 'issues' ? `${REPO}/issues/new?${new URLSearchParams({ title: `[${app.getVersion()}] `, body: `Kín Màn ${app.getVersion()}, Windows ${release()}\n\n` })}` : REPO))
 
   await loadPage(win, 'index.html')
   if (state.settings.name === 'Kín Màn') state.settings.name = `Kín Màn (${hostname()})`.slice(0, 50)
@@ -273,7 +299,7 @@ async function main(): Promise<void> {
     res.waiting = await until(() => state.phase === 'waiting', 60000)
     res.monitors = state.monitors
     await wait(800); await snap(win, 'app-waiting')
-    await apply({ hud: true, preset: 'smooth', mode: 'auto', lang: 'vi' })
+    await apply({ hud: true, preset: 'smooth', modes: { video: 'auto', game: 'fit', portrait: 'auto' }, lang: 'vi' })
     state.demo = 'video'; await start()
     res.streaming = await until(() => state.phase === 'streaming' && !!state.stats && state.stats.crop[0] > 0, 40000)
     await wait(4000)
@@ -281,12 +307,19 @@ async function main(): Promise<void> {
     await snap(win, 'app-streaming'); await snap(hud, 'hud')
     writeFileSync(join(dir, 'fullscreen-now'), '')      // báo cho script chụp cả màn
     await until(() => existsSync(join(dir, 'screen-done')), 20000)
-    await apply({ lang: 'en', mode: 'fit', theme: 'dark' }); await wait(1500); res.fit = state.stats; await snap(win, 'app-en-dark')
+    await apply({ lang: 'en', modes: { ...state.settings.modes, video: 'fit' }, theme: 'dark' }); await wait(1500); res.fit = state.stats; await snap(win, 'app-en-dark')
     const isDark = (): Promise<unknown> => win ? win.webContents.executeJavaScript("matchMedia('(prefers-color-scheme: dark)').matches") : Promise.resolve(null)
     const dark = await isDark()
     await apply({ theme: 'light' }); await wait(500); await snap(win, 'app-en-light')
     res.theme = [dark, await isDark()]      // cần [true, false]
     await apply({ theme: 'system' })
+    offer(1); push(); await wait(1200); await snap(hud, 'hud-offer'); offer(null)
+    state.logSaved = basename(saveLog(dir)); push(); await wait(1500); await snap(win, 'app-log-saved'); state.logSaved = ''
+    // game phải dùng kiểu hình riêng, không lấy của video
+    await apply({ modes: { ...state.settings.modes, video: 'auto' } })
+    state.demo = 'full'; await start()
+    await until(() => state.phase === 'streaming' && state.stats?.scene === 'game', 40000); await wait(1500)
+    res.scenes = { scene: state.stats?.scene, mode: state.stats?.mode, saved: state.settings.modes }
     state.demo = null; await start()
     res.waitingAgain = await until(() => state.phase === 'waiting', 30000)
     writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 2))

@@ -1,4 +1,4 @@
-import type { Mode, Sample } from './types'
+import type { Mode, Sample, Scene } from './types'
 
 export interface Rect { x: number; y: number; w: number; h: number }
 type Crop = [l: number, t: number, r: number, b: number]
@@ -10,6 +10,8 @@ export const SAMPLES: Record<Sample, { w: number; h: number; bars: Crop }> = {
   full: { w: 2868, h: 1320, bars: [0, 0, 0, 0] },
   portrait: { w: 1320, h: 2868, bars: [0, 0, 0, 0] }
 }
+
+export const SCENE_OF: Record<Sample, Scene> = { video: 'video', film: 'video', full: 'game', portrait: 'portrait' }
 
 const EDGE = 0.06
 const MAX_STRETCH = 1.1

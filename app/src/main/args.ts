@@ -45,7 +45,9 @@ export function sessionArgs(s: Settings, m: Monitor | undefined): string[] {
 /** Tham số đổi được ngay khi đang chiếu. */
 export function liveOptions(s: Settings): [string, string][] {
   return [
-    ['mode', s.mode],
+    ['mode-video', s.modes.video],
+    ['mode-game', s.modes.game],
+    ['mode-portrait', s.modes.portrait],
     ['monitor', s.monitor],
     ['display', s.display || 'keep'],
     ['ontop', s.onTop ? '1' : '0'],

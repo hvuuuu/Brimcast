@@ -91,6 +91,16 @@ bool km_bars_update(km_bars_t *s, const uint8_t *y, int stride, int64_t now) {
     return true;
 }
 
+#define GAME_MS 7000         /* thanh điều khiển video hiện lên cũng làm mất viền chừng 5-6 giây, đừng tưởng là game */
+
+km_scene_t km_scene_for(const km_bars_t *s, km_scene_t in, bool fresh, int64_t now, int64_t *since) {
+    if (s->h >= s->w) { *since = -1; return KM_PORTRAIT; }
+    if (s->bars.l || s->bars.t) { *since = -1; return KM_VIDEO; }
+    if (fresh || in != KM_VIDEO) { *since = -1; return KM_GAME; }
+    if (*since < 0) *since = now;
+    return now - *since < GAME_MS ? KM_VIDEO : KM_GAME;
+}
+
 #define EDGE 0.06             /* Tự động được cắt tối đa 6% mỗi mép: iPhone chừa sẵn khoảng 6,5% mỗi bên cho phần tai thỏ */
 #define MAX_STRETCH 1.10      /* rồi kéo thêm tối đa 10%, chỉ với game và app */
 

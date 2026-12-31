@@ -19,12 +19,17 @@ Có bản mới thì app tự tải về từ Releases rồi hiện nút **Cập
 | Phủ kín | Lấp hết màn, cắt phần thừa ở mép |
 | Kéo giãn | Lấp hết màn, hình bị méo |
 
-Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S` số liệu, `Esc` thu nhỏ.
+App nhớ kiểu hình riêng cho ba tình huống: xem video, chơi game (và dùng app), cầm dọc. Đổi lúc đang xem gì thì chỉ áp dụng cho thứ đó.
+
+Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S` số liệu, `Esc` thu nhỏ. Khi hình giật ở mức Tự động, app mời bấm `R` để kết nối lại ở mức thấp hơn.
+
+**Báo lỗi** lưu nhật ký vào thư mục Tải xuống, đã lọc tên máy, tên iPhone và địa chỉ mạng. App không tự gửi gì đi.
 
 ## Giới hạn
 
 - Netflix và các app phim có bản quyền ra màn đen, vì app đó chặn phản chiếu.
 - Không điều khiển được iPhone từ máy tính.
+- Độ phân giải chốt lúc iPhone kết nối, nên muốn đổi thì phải phản chiếu lại.
 - 4K là mức app xin; iPhone tự quyết gửi bao nhiêu. Số thực nhận hiện ngay trong app.
 - iPhone không thấy máy tính: tắt VPN ở cả hai bên, và tránh wifi khách.
 
