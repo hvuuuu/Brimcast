@@ -84,12 +84,14 @@ if [ ! -d "$SRC/.git" ]; then git init -q "$SRC"; git -C "$SRC" remote add origi
 git -C "$SRC" checkout -q -f $UXPLAY; git -C "$SRC" clean -qfd -e build
 git -C "$SRC" apply --whitespace=nowarn "$HERE/uxplay.patch"
 mkdir -p "$SRC/km"; cp km/*.[ch] engine.rc engine.manifest "$SRC/km/"; cp ../app/build/icon.ico "$SRC/km/app.ico"
-PKG_CONFIG_LIBDIR="$W/pc" PKG_CONFIG_PATH= cmake -S "$SRC" -B "$SRC/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$W/toolchain.cmake" -DLIBPLIST="$W/lib/libplist-2.0.a"
+# NO_MARCH_NATIVE: nếu không, engine được tối ưu riêng cho CPU của máy build và chết ngay trên CPU khác
+PKG_CONFIG_LIBDIR="$W/pc" PKG_CONFIG_PATH= cmake -DNO_MARCH_NATIVE=ON -S "$SRC" -B "$SRC/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$W/toolchain.cmake" -DLIBPLIST="$W/lib/libplist-2.0.a"
 ninja -C "$SRC/build"
 
 # ---------- đóng gói ----------
 rm -rf "$OUT"; mkdir -p "$OUT/bin" "$OUT/lib/gstreamer-1.0" "$OUT/lib/gio/modules"
 $T-strip -o "$OUT/bin/kinman-engine.exe" "$SRC/build/uxplay.exe"
+if $T-objdump -d "$OUT/bin/kinman-engine.exe" | grep -qE '%[yz]mm|\s(andn|shlx|shrx|sarx|mulx|rorx|bzhi) '; then echo "engine có lệnh chỉ CPU mới chạy được"; exit 1; fi
 cp "$W/gst/libexec/gstreamer-1.0/gst-plugin-scanner.exe" "$OUT/bin/"
 # nhận hình, giải mã, hiện hình, tiếng, và YouTube (HLS)
 for n in coreelements app typefindfunctions playback videoparsersbad videoconvertscale videocrop videorate d3d11 libav \
