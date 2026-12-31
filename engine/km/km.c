@@ -234,6 +234,21 @@ static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer dat
     return GST_PAD_PROBE_OK;
 }
 
+/* Máy giải mã không kịp thì sink báo ngược lên "đang trễ X", bộ giải mã bỏ mọi khung trong 2X tới. X cứ lớn dần
+ * nên cuối cùng không còn khung nào ra: hình đứng hẳn. Chặn X lại để lúc quá tải vẫn có hình, chỉ là thưa. */
+#define MAX_LATE (100 * GST_MSECOND)
+static GstPadProbeReturn on_qos(GstPad *pad, GstPadProbeInfo *pi, gpointer d) {
+    (void) pad; (void) d;
+    GstEvent *e = GST_PAD_PROBE_INFO_EVENT(pi);
+    if (GST_EVENT_TYPE(e) != GST_EVENT_QOS) return GST_PAD_PROBE_OK;
+    GstQOSType t; gdouble prop; GstClockTimeDiff diff; GstClockTime ts;
+    gst_event_parse_qos(e, &t, &prop, &diff, &ts);
+    if (diff <= (GstClockTimeDiff) MAX_LATE) return GST_PAD_PROBE_OK;
+    GST_PAD_PROBE_INFO_DATA(pi) = gst_event_new_qos(t, prop, MAX_LATE, ts);
+    gst_event_unref(e);
+    return GST_PAD_PROBE_OK;
+}
+
 static GstElement *find_sink(GstElement *pipeline) {
     GstIterator *it = gst_bin_iterate_sinks(GST_BIN(pipeline));
     GValue v = G_VALUE_INIT; GstElement *r = NULL;
@@ -257,6 +272,8 @@ void km_attach(GstElement *pipeline, const char *codec) {
         return;
     }
     p->sink = find_sink(pipeline);
+    GstPad *sp = p->sink ? gst_element_get_static_pad(p->sink, "sink") : NULL;
+    if (sp) { gst_pad_add_probe(sp, GST_PAD_PROBE_TYPE_EVENT_UPSTREAM, on_qos, NULL, NULL); gst_object_unref(sp); }   /* mất theo sink */
     p->crop = gst_bin_get_by_name(GST_BIN(pipeline), "km_crop");
     p->scale = gst_bin_get_by_name(GST_BIN(pipeline), "km_scale");
     p->size = gst_bin_get_by_name(GST_BIN(pipeline), "km_size");
