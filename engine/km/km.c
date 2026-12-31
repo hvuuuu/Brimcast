@@ -271,6 +271,16 @@ static GstElement *find_sink(GstElement *pipeline) {
     return r;
 }
 
+/* Bộ giải mã H.265 bằng CPU của FFmpeg chia việc theo hàng khối (WPP) thì thỉnh thoảng các luồng chờ nhau mãi mãi,
+ * hình đứng hẳn. Cho nó chia theo khung: không dính lỗi, đổi lại trễ thêm vài khung. Máy có card đồ hoạ không dùng tới. */
+static void on_element(GstBin *bin, GstBin *sub, GstElement *e, gpointer d) {
+    (void) bin; (void) sub; (void) d;
+    GstElementFactory *f = gst_element_get_factory(e);
+    if (!f || strcmp(GST_OBJECT_NAME(f), "avdec_h265")) return;
+    gst_util_set_object_arg(G_OBJECT(e), "thread-type", "frame");
+    g_object_set(e, "max-threads", (int) CLAMP(g_get_num_processors(), 1, 4), NULL);
+}
+
 void km_attach(GstElement *pipeline, const char *codec) {
     if (!enabled || !pipeline) return;
     km_pipe_t *p = NULL;
@@ -285,6 +295,7 @@ void km_attach(GstElement *pipeline, const char *codec) {
         if (p->sink) g_object_set(p->sink, "force-aspect-ratio", (gboolean) keep, NULL);
         return;
     }
+    g_signal_connect(pipeline, "deep-element-added", G_CALLBACK(on_element), NULL);
     p->sink = find_sink(pipeline);
     GstPad *sp = p->sink ? gst_element_get_static_pad(p->sink, "sink") : NULL;
     if (sp) { gst_pad_add_probe(sp, GST_PAD_PROBE_TYPE_EVENT_UPSTREAM, on_qos, NULL, NULL); gst_object_unref(sp); }   /* mất theo sink */

@@ -81,6 +81,7 @@ CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit"
          ("full", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (da, 1), "fill": (da, 1), "stretch": (da, 1)}),
          ("portrait", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (498, 1080)}),
          ("video4k", ["-s", "3840x2160@60", "-fps", "60", "-h265"], {"auto": (16, 9)})]
+CASES += [CASES[-1]] * 2          # bộ giải mã H.265 từng kẹt hẳn, chừng hai lần thì một: chạy lại cho chắc
 for name, args, modes in CASES:
     print(f"== {name}", flush=True)
     r = Run(name, *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
@@ -104,6 +105,7 @@ for name, args, modes in CASES:
     if not ok: print("  ", r.last("video"), "\n   moi giay (giai ma, hien, cho):", [(e["decoded"], round(e["shown"]), e["waiting"]) for e in r.ev if e["ev"] == "stats"], "\n" + "\n".join("   | " + l[:250] for l in (out / f"{name}.log").read_text("utf-8", "replace").splitlines() if not l.startswith("@KM"))[-6000:], flush=True)
     s = r.last("stats"); print("  ", s, r.last("window"))
     check(r.p.poll() is None, "engine van song")
+    last = [e["decoded"] for e in r.ev if e["ev"] == "stats"][-3:]; check(any(last), f"bo giai ma con chay: {last}")
     rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s"); time.sleep(1.2)
     now = shot("restored").size; check(now == (W, H), f"tra lai che do man: {now}")
 
