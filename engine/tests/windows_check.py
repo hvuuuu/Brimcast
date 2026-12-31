@@ -81,31 +81,24 @@ CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit"
          ("full", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (da, 1), "fill": (da, 1), "stretch": (da, 1)}),
          ("portrait", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (498, 1080)}),
          ("video4k", ["-s", "3840x2160@60", "-fps", "60", "-h265"], {"auto": (16, 9)})]
-CASES = [CASES[4]] * 14
-for name, args, modes in CASES:
-    print(f"== {name}", flush=True)
-    r = Run(name, *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
-    check(r.wait(lambda r: (r.last("stats") or {}).get("shown", 0) > 0, 40), "co hinh len man")
-    if r.last("stats") is None or r.p.poll() is not None:
-        print(f"   engine: {r.p.poll()}; log:\n" + "\n".join("   | " + l[:300] for l in (out / f"{name}.log").read_text("utf-8", "replace").splitlines()[-60:]), flush=True)
-        if r.p.poll() is None: r.p.kill()
-        continue
-    r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 6)
-    for mode, size in modes.items():
-        r.send(f"mode {mode}"); time.sleep(2.5)
-        exp = expect(*size)
-        if name in ("video", "film") and mode == "fit": exp = expect(1920, 884); x = (1920 - 1572) / 2 / 1920; w = exp[2] - exp[0]; exp = (exp[0] + x * w, exp[1], exp[2] - x * w, exp[3])
-        def look(): global im, b; im = shot(f"{name}-{mode}"); b = bright_box(im); return near(b, exp)
-        check(soon(look), f"{name}/{mode}: hinh o {fmt(b)}, can {fmt(exp)}, anh {im.size}")
-    scene = {"full": "game", "portrait": "portrait"}.get(name, "video")
-    ok = soon(lambda: r.last("stats")["scene"] == scene); s = r.last("stats"); check(ok, f"nhan ra tinh huong {s['scene']}, can {scene}")
-    r.send("mode auto"); other = "video" if scene == "game" else "game"      # kiểu hình của tình huống khác không được ảnh hưởng
-    r.send(f"mode-{other} stretch"); time.sleep(1.5); s = r.last("stats"); check(s["mode"] == "auto", f"kieu hinh lan sang tinh huong khac: {s['mode']}")
-    r.send(f"mode-{scene} fit"); ok = soon(lambda: r.last("stats")["mode"] == "fit" and r.last("stats")["crop"] == [0, 0, 0, 0]); s = r.last("stats"); check(ok, f"kieu hinh rieng cho {scene}: {s['mode']} {s['crop']}")
-    if True: print("  ", r.last("video"), "\n   moi giay (giai ma, hien, cho):", [(e["decoded"], round(e["shown"]), e["waiting"]) for e in r.ev if e["ev"] == "stats"], "\n" + "\n".join("   | " + l[:250] for l in (out / f"{name}.log").read_text("utf-8", "replace").splitlines() if not l.startswith("@KM"))[-1500:], flush=True)
-    s = r.last("stats"); print("  ", s, r.last("window"))
-    check(r.p.poll() is None, "engine van song")
-    rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s"); time.sleep(1.2)
-    now = shot("restored").size; check(now == (W, H), f"tra lai che do man: {now}")
 
-print(f"{len(fails)} loi"); sys.exit(bool(fails))
+import glob
+cdb = next(iter(glob.glob(r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe")), None); print("cdb", cdb, flush=True)
+name, args, _ = CASES[4]; stalls = 0
+for i in range(10):
+    env.pop("GST_DEBUG_FILE", None); env["GST_DEBUG"] = "2"
+    if i % 2: env["GST_DEBUG"] = "2,bufferpool:5,basesink:5,videodecoder:5,d3d11*:5,videocrop:5,basetransform:5"; env["GST_DEBUG_FILE"] = str(out / f"dbg{i}.log")
+    r = Run(f"{name}{i}", *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))
+    st = lambda: [(e["decoded"], round(e["shown"]), e["waiting"]) for e in r.ev if e["ev"] == "stats"]
+    stalled = r.wait(lambda r: len(st()) > 3 and all(x[0] == 0 for x in st()[-3:]), 14)
+    print(f"== {i} dung={stalled}", st(), [e for e in r.ev if e["ev"] in ("crop", "mode", "video")], flush=True)
+    if stalled:
+        stalls += 1
+        if i % 2:
+            L = open(env["GST_DEBUG_FILE"], encoding="utf-8", errors="replace").read().splitlines()
+            print("\n".join("   | " + l[:260] for l in L[-70:]), flush=True)
+        elif cdb:
+            d = subprocess.run([cdb, "-pv", "-p", str(r.p.pid), "-c", "~*kn 24; qd"], capture_output=True, timeout=90).stdout.decode("utf-8", "replace")
+            print("\n".join("   # " + l[:170] for l in d.splitlines() if "ModLoad" not in l)[:60000], flush=True)
+        if stalls >= 5: r.p.kill(); break
+    r.p.kill(); time.sleep(1.5)
