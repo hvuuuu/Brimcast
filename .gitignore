@@ -5,3 +5,4 @@ dist-engine/
 test-out/
 engine/.work/
 *.log
+__pycache__/

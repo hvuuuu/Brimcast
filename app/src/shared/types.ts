@@ -44,6 +44,8 @@ export interface Stats {
   codec: string
   mode: Mode
   crop: [number, number, number, number]
+  /** hình đang được kéo cho kín màn */
+  stretch: boolean
 }
 
 export type Phase = 'starting' | 'waiting' | 'streaming' | 'failed'

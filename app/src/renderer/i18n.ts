@@ -3,8 +3,8 @@ import type { Lang, Mode, Notice, Preset, Sample } from '../shared/types'
 const vi = {
   modes: { auto: 'Tự động', fit: 'Vừa khung', fill: 'Phủ kín', stretch: 'Kéo giãn' } as Record<Mode, string>,
   modeHint: {
-    auto: 'Tự bỏ viền đen quanh video. Game và app vẫn hiện đủ.',
-    fit: 'Giữ nguyên hình từ iPhone, chấp nhận viền đen.',
+    auto: 'Phủ kín màn khi xoay ngang: bỏ viền đen, cắt nhẹ mép và kéo cao thêm chút. Phim màn rộng giữ đúng tỉ lệ.',
+    fit: 'Hiện đủ từng góc màn iPhone, chấp nhận viền đen.',
     fill: 'Lấp hết màn hình, phần thừa ở mép bị cắt.',
     stretch: 'Lấp hết màn hình, hình bị méo.'
   } as Record<Mode, string>,
@@ -47,8 +47,8 @@ const vi = {
 const en: typeof vi = {
   modes: { auto: 'Auto', fit: 'Fit', fill: 'Fill', stretch: 'Stretch' },
   modeHint: {
-    auto: 'Removes black bars around videos. Games and apps stay whole.',
-    fit: 'Shows the iPhone picture as it is, black bars included.',
+    auto: 'Fills the screen in landscape by removing black bars, trimming the edges and stretching slightly. Widescreen films keep their shape.',
+    fit: 'Shows every corner of the iPhone screen, black bars included.',
     fill: 'Covers the whole screen and trims the edges.',
     stretch: 'Covers the whole screen and distorts the picture.'
   },

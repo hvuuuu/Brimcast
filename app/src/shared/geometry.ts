@@ -11,38 +11,46 @@ export const SAMPLES: Record<Sample, { w: number; h: number; bars: Crop }> = {
   portrait: { w: 1320, h: 2868, bars: [0, 0, 0, 0] }
 }
 
+const EDGE = 0.06
+const MAX_STRETCH = 1.1
+
 /** Cùng quy tắc với km_crop_for trong engine. */
-export function cropFor(mode: Mode, w: number, h: number, bars: Crop, da: number): Crop {
-  if (mode === 'fit') return [0, 0, 0, 0]
+export function cropFor(mode: Mode, w: number, h: number, bars: Crop, da: number): { crop: Crop; stretch: boolean } {
+  if (mode === 'fit') return { crop: [0, 0, 0, 0], stretch: false }
   let [l, t, r, b] = bars
+  let stretch = mode === 'stretch'
   const cw = w - l - r
   const ch = h - t - b
   const a = cw / ch
   const same = a < 1 === da < 1
-  if ((mode === 'fill' && same) || (mode === 'auto' && Math.abs(a / da - 1) < 0.03)) {
+  const over = a > da ? a / da : da / a
+  const keep = 1 - 2 * EDGE
+  if (same && (mode === 'fill' || (mode === 'auto' && over * keep <= 1))) {
     if (a > da) { const x = (cw - ch * da) / 2; l += x; r += x }
     else { const x = (ch - cw / da) / 2; t += x; b += x }
+  } else if (same && mode === 'auto' && bars.every((v) => v === 0) && a > da && over * keep <= MAX_STRETCH) {
+    l += cw * EDGE; r += cw * EDGE; stretch = true
   }
-  return [l, t, r, b]
+  return { crop: [l, t, r, b], stretch }
 }
 
 /** Vị trí cả khung iPhone (kể cả phần bị cắt) trên màn, tính theo tỉ lệ 0..1 của màn. */
-export function place(mode: Mode, w: number, h: number, crop: Crop, da: number): Rect {
+export function place(stretch: boolean, w: number, h: number, crop: Crop, da: number): Rect {
   const [l, t, r, b] = crop
   const vw = w - l - r
   const vh = h - t - b
   const a = vw / vh
   let W = 1
   let H = 1
-  if (mode !== 'stretch') { if (a > da) H = da / a; else W = a / da }
+  if (!stretch) { if (a > da) H = da / a; else W = a / da }
   const sx = W / vw
   const sy = H / vh
   return { x: (1 - W) / 2 - l * sx, y: (1 - H) / 2 - t * sy, w: w * sx, h: h * sy }
 }
 
 /** Phần màn hình có hình, 0..1 */
-export function coverage(mode: Mode, w: number, h: number, crop: Crop, bars: Crop, da: number): number {
-  const p = place(mode, w, h, crop, da)
+export function coverage(stretch: boolean, w: number, h: number, crop: Crop, bars: Crop, da: number): number {
+  const p = place(stretch, w, h, crop, da)
   const clamp = (v: number) => Math.min(1, Math.max(0, v))
   const x0 = clamp(p.x + (bars[0] / w) * p.w)
   const x1 = clamp(p.x + p.w - (bars[2] / w) * p.w)

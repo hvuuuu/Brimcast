@@ -17,7 +17,7 @@ typedef struct {
     GstElement *pipeline, *crop, *scale, *size, *sink;
     int vw, vh;              /* cỡ khung nhìn đang dùng */
     int nw, nh; gint64 nsince;   /* cỡ mới, chờ ổn định rồi mới đổi */
-    bool stretched;
+    bool stretched, fills;
     GstPad *pad;
     gulong probe;
     char codec[8];
@@ -136,9 +136,9 @@ static void set_size(km_pipe_t *p, int w, int h) {
 }
 
 /* gọi khi đang giữ lock; trả về true nếu cần đặt lại videocrop */
-static bool recompute(km_pipe_t *p, km_rect_t *out) {
+static bool recompute(km_pipe_t *p, km_rect_t *out, bool *stretch) {
     int w = GST_VIDEO_INFO_WIDTH(&p->info), h = GST_VIDEO_INFO_HEIGHT(&p->info);
-    km_rect_t c = km_crop_for(mode, w, h, p->bars.bars, (double) p->vw / p->vh);
+    km_rect_t c = km_crop_for(mode, w, h, p->bars.bars, (double) p->vw / p->vh, stretch);
     if (!memcmp(&c, &p->applied, sizeof c)) return false;
     p->applied = c; *out = c;
     return true;
@@ -192,7 +192,8 @@ static GstPadProbeReturn on_frame(GstPad *pad, GstPadProbeInfo *pi, gpointer dat
     if (dirty) {
         km_rect_t c;
         g_mutex_lock(&lock);
-        bool set = recompute(p, &c), stretch = mode == KM_STRETCH;
+        bool stretch, set = recompute(p, &c, &stretch);
+        p->fills = stretch;
         g_mutex_unlock(&lock);
         if (stretch != p->stretched) { p->stretched = stretch; g_object_set(p->scale, "add-borders", (gboolean) !stretch, NULL); }
         if (set) {
@@ -251,6 +252,13 @@ void km_detach(GstElement *pipeline) {
     }
 }
 
+/* chuyển giữa phản chiếu và phát thẳng mất chừng nửa giây: giữ cửa sổ đen thay vì để lộ màn hình nền */
+static gint connections, hide_turn;
+static gboolean hide_later(gpointer turn) {
+    if (g_atomic_int_get(&hide_turn) == GPOINTER_TO_INT(turn)) km_window_show(false);
+    return G_SOURCE_REMOVE;
+}
+
 void km_stream_begin(const char *codec, int w, int h) {
     if (!enabled) return;
     g_mutex_lock(&lock);
@@ -258,13 +266,18 @@ void km_stream_begin(const char *codec, int w, int h) {
     g_strlcpy(active_codec, codec, sizeof active_codec);
     if (!was) { rx_frames = rx_bytes = last_rendered = last_dropped = 0; late_min_us = G_MAXINT64; late_sum_us = 0; late_n = 0; }
     g_mutex_unlock(&lock);
+    g_atomic_int_inc(&hide_turn);
     km_view_changed();
     if (!was) { km_emit("{\"ev\":\"stream\",\"on\":true,\"codec\":\"%s\",\"w\":%d,\"h\":%d}", codec, w, h); km_window_show(true); }
 }
 void km_stream_end(void) {
     if (!enabled) return;
     g_mutex_lock(&lock); bool was = active; active = false; g_mutex_unlock(&lock);
-    if (was) { km_emit("{\"ev\":\"stream\",\"on\":false}"); km_window_show(false); }
+    if (was) { 
+        km_emit("{\"ev\":\"stream\",\"on\":false}");
+        int turn = g_atomic_int_add(&hide_turn, 1) + 1;
+        g_timeout_add(g_atomic_int_get(&connections) > 0 ? 2500 : 200, hide_later, GINT_TO_POINTER(turn));
+    }
 }
 void km_frame_received(int bytes, uint64_t ntp_ns) {
     if (!enabled) return;
@@ -290,7 +303,7 @@ static gboolean on_second(gpointer d) {
     if (late_min_us != G_MAXINT64) late_min_us += 100;      /* đồng hồ hai máy trôi dần, đừng tính nhầm thành trễ */
     km_rect_t c = {0, 0, 0, 0}; int w = 0, h = 0;
     if (p) { c = p->applied; if (p->have_info) { w = p->info.width; h = p->info.height; } }
-    const char *mn = mode_name(mode);
+    const char *mn = mode_name(mode); bool fills = p && p->fills;
     g_mutex_unlock(&lock);
 
     guint64 rendered = 0, dropped = 0;
@@ -313,8 +326,8 @@ static gboolean on_second(gpointer d) {
     if (f > dr + 2 && f - dr > dd) dd = f - dr;
     char a[32], s[32], m[32], l[32];
     km_emit("{\"ev\":\"stats\",\"rx\":%s,\"shown\":%s,\"dropped\":%" G_GUINT64_FORMAT ",\"mbps\":%s,\"late\":%s,"
-            "\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"mode\":\"%s\",\"crop\":[%d,%d,%d,%d]}",
-            num(a, f / dt), num(s, dr / dt), dd, num(m, b * 8 / dt / 1e6), num(l, late), w, h, active_codec, mn, c.l, c.t, c.r, c.b);
+            "\"w\":%d,\"h\":%d,\"codec\":\"%s\",\"mode\":\"%s\",\"crop\":[%d,%d,%d,%d],\"stretch\":%s}",
+            num(a, f / dt), num(s, dr / dt), dd, num(m, b * 8 / dt / 1e6), num(l, late), w, h, active_codec, mn, c.l, c.t, c.r, c.b, fills ? "true" : "false");
     return G_SOURCE_CONTINUE;
 }
 
@@ -323,7 +336,6 @@ void km_client(const char *name, const char *model) {
     char n[256], m[128]; km_json_escape(name, n, sizeof n); km_json_escape(model, m, sizeof m);
     km_emit("{\"ev\":\"client\",\"name\":\"%s\",\"model\":\"%s\"}", n, m);
 }
-static gint connections;
 /* iPhone rớt mạng thì không có lệnh kết thúc: hết kết nối một lúc mà hình vẫn treo thì tự dọn */
 static gboolean orphan_check(gpointer d) {
     (void) d;

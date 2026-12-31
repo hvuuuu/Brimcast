@@ -8,7 +8,7 @@ import type { Monitor, Stats } from '../src/shared/types'
 
 const mon = (h: number): Monitor => ({ id: '\\\\.\\DISPLAY1', name: '', primary: true, x: 0, y: 0, w: (h * 16) / 9, h, hz: 60, modes: [[(h * 16) / 9, h, 60]] })
 const da = 16 / 9
-const st = (p: Partial<Stats> = {}): Stats => ({ rx: 60, shown: 60, dropped: 0, mbps: 20, late: 5, w: 1920, h: 884, codec: 'h264', mode: 'auto', crop: [0, 0, 0, 0], ...p })
+const st = (p: Partial<Stats> = {}): Stats => ({ rx: 60, shown: 60, dropped: 0, mbps: 20, late: 5, w: 1920, h: 884, codec: 'h264', mode: 'auto', crop: [0, 0, 0, 0], stretch: false, ...p })
 
 describe('preset', () => {
   it('4K dùng H.265, 1080p thì không', () => {
@@ -57,8 +57,14 @@ it('file cài đặt hỏng không làm sai kiểu', () => {
 })
 
 describe('hình minh hoạ khớp với engine', () => {
-  const cov = (mode: 'auto' | 'fit' | 'fill' | 'stretch', k: keyof typeof SAMPLES) => { const d = SAMPLES[k]; return coverage(mode, d.w, d.h, cropFor(mode, d.w, d.h, d.bars, da), d.bars, da) }
+  const cov = (mode: 'auto' | 'fit' | 'fill' | 'stretch', k: keyof typeof SAMPLES) => { const d = SAMPLES[k]; const c = cropFor(mode, d.w, d.h, d.bars, da); return coverage(c.stretch, d.w, d.h, c.crop, d.bars, da) }
   it('video 16:9 kín màn ở Tự động, 67% ở Vừa khung', () => { expect(cov('auto', 'video')).toBeGreaterThan(0.995); expect(cov('fit', 'video')).toBeCloseTo(0.669, 2) })
-  it('game giữ đủ hình ở Tự động, kín ở Phủ kín', () => { const p = place('auto', 2868, 1320, cropFor('auto', 2868, 1320, [0, 0, 0, 0], da), da); expect(p.w).toBeCloseTo(1); expect(cov('fill', 'full')).toBeCloseTo(1) })
-  it('cầm dọc không bị Phủ kín cắt', () => { expect(cropFor('fill', 1320, 2868, [0, 0, 0, 0], da)).toEqual([0, 0, 0, 0]) })
+  it('game xoay ngang kín màn ở Tự động, cắt 6% mỗi bên và kéo dưới 10%', () => {
+    const c = cropFor('auto', 2868, 1320, [0, 0, 0, 0], da); const p = place(c.stretch, 2868, 1320, c.crop, da)
+    expect(cov('auto', 'full')).toBeCloseTo(1); expect(cov('fill', 'full')).toBeCloseTo(1)
+    expect(c.crop[0] / 2868).toBeCloseTo(0.06); expect((p.h / 1320) / ((p.w * da) / 2868)).toBeLessThan(1.1)
+  })
+  it('phim màn rộng giữ đúng tỉ lệ', () => { expect(cropFor('auto', 2868, 1320, SAMPLES.film.bars, da)).toEqual({ crop: SAMPLES.film.bars, stretch: false }) })
+  it('video hơi lệch 16:9 vẫn kín', () => { const c = cropFor('auto', 3840, 1768, [280, 0, 280, 0], da); expect(coverage(c.stretch, 3840, 1768, c.crop, [280, 0, 280, 0], da)).toBeCloseTo(1) })
+  it('cầm dọc không bị Phủ kín cắt', () => { expect(cropFor('fill', 1320, 2868, [0, 0, 0, 0], da).crop).toEqual([0, 0, 0, 0]) })
 })

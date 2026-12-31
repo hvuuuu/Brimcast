@@ -93,7 +93,7 @@ $T-strip -o "$OUT/bin/kinman-engine.exe" "$SRC/build/uxplay.exe"
 cp "$W/gst/libexec/gstreamer-1.0/gst-plugin-scanner.exe" "$OUT/bin/"
 # nhận hình, giải mã, hiện hình, tiếng, và YouTube (HLS)
 for n in coreelements app typefindfunctions playback videoparsersbad videoconvertscale videocrop videorate d3d11 libav \
-         audioparsers audioconvert audioresample volume level autodetect wasapi2 wasapi directsound \
+         audioparsers audioconvert audioresample audiofx volume level autodetect wasapi2 wasapi directsound \
          isomp4 mpegtsdemux soup hls adaptivedemux2 id3demux opus vpx subparse pango jpeg; do
   cp "$W/gst/lib/gstreamer-1.0/gst$n.dll" "$OUT/lib/gstreamer-1.0/" 2>/dev/null || echo "THIẾU plugin $n"
 done

@@ -12,8 +12,8 @@ Chiếu màn iPhone lên màn hình Windows qua wifi, tự bỏ viền đen đ�
 
 | Kiểu hình | Làm gì |
 |---|---|
-| Tự động | Dò viền đen quanh video rồi bỏ đi. Game và app vẫn hiện đủ |
-| Vừa khung | Giữ nguyên hình từ iPhone |
+| Tự động | Phủ kín màn khi xoay ngang: bỏ viền đen quanh video; game và app thì cắt 6% mỗi bên rồi kéo cao thêm khoảng 7%. Phim màn rộng giữ đúng tỉ lệ |
+| Vừa khung | Hiện đủ từng góc màn iPhone, có viền đen |
 | Phủ kín | Lấp hết màn, cắt phần thừa ở mép |
 | Kéo giãn | Lấp hết màn, hình bị méo |
 
@@ -41,7 +41,7 @@ cd app && npm ci && npm run dist   # trên Windows: đóng gói app, ra app/dist
 
 Các gói cần cài ghi ở đầu `engine/build.sh`.
 
-Test: `engine/tests/windows_check.py` chụp màn hình và đo vị trí hình. `engine/tests/fake_iphone.py` đóng vai iPhone, bắt tay và phát hình đúng giao thức AirPlay qua mạng.
+Test: `engine/tests/windows_check.py` chụp màn hình và đo vị trí hình. `engine/tests/fake_iphone.py` đóng vai iPhone, bắt tay và phát hình đúng giao thức AirPlay qua mạng. `engine/tests/switch_check.py` chuyển qua lại giữa phản chiếu và phát thẳng kiểu YouTube nhiều lần.
 
 `samples/*.kmv` là luồng hình giả lập iPhone, tạo bằng `engine/tests/make_samples.py`, dùng cho nút **Phát thử** và cho test.
 

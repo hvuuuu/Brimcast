@@ -91,18 +91,33 @@ bool km_bars_update(km_bars_t *s, const uint8_t *y, int stride, int64_t now) {
     return true;
 }
 
-km_rect_t km_crop_for(km_mode_t mode, int w, int h, km_rect_t bars, double da) {
+#define EDGE 0.06             /* Tự động được cắt tối đa 6% mỗi mép: iPhone chừa sẵn khoảng 6,5% mỗi bên cho phần tai thỏ */
+#define MAX_STRETCH 1.10      /* rồi kéo thêm tối đa 10%, chỉ với game và app */
+
+static void crop_to(km_rect_t *c, int cw, int ch, double da) {
+    double a = (double) cw / ch;
+    if (a > da) { int x = (int) ((cw - ch * da) / 2); c->l += x; c->r += x; }
+    else        { int x = (int) ((ch - cw / da) / 2); c->t += x; c->b += x; }
+}
+
+km_rect_t km_crop_for(km_mode_t mode, int w, int h, km_rect_t bars, double da, bool *stretch) {
     const km_rect_t none = {0, 0, 0, 0};
+    *stretch = mode == KM_STRETCH;
     if (mode == KM_FIT || w <= 0 || h <= 0 || da <= 0) return none;
     km_rect_t c = bars;
     int cw = w - c.l - c.r, ch = h - c.t - c.b;
     if (cw < 16 || ch < 16) return none;
     double a = (double) cw / ch;
     bool same_orientation = (a < 1.0) == (da < 1.0);
-    bool snap = fabs(a / da - 1.0) < 0.03;                    /* lệch chút xíu thì cắt luôn cho kín */
-    if ((mode == KM_FILL && same_orientation) || (mode == KM_AUTO && snap)) {
-        if (a > da) { int x = (int) ((cw - ch * da) / 2); c.l += x; c.r += x; }
-        else        { int x = (int) ((ch - cw / da) / 2); c.t += x; c.b += x; }
+    if (mode == KM_FILL && same_orientation) crop_to(&c, cw, ch, da);
+    else if (mode == KM_AUTO && same_orientation) {
+        double over = a > da ? a / da : da / a;               /* cần bỏ hoặc kéo bao nhiêu lần */
+        double keep = 1.0 - 2 * EDGE;
+        bool whole = !bars.l && !bars.t && !bars.r && !bars.b;
+        if (over * keep <= 1.0) crop_to(&c, cw, ch, da);      /* chỉ cần cắt chút mép */
+        else if (whole && a > da && over * keep <= MAX_STRETCH) {     /* game, app tràn viền */
+            int x = (int) (cw * EDGE); c.l += x; c.r += x; *stretch = true;
+        }                                                     /* phim màn rộng: giữ nguyên */
     }
     c.l &= ~1; c.r &= ~1; c.t &= ~1; c.b &= ~1;
     return c;

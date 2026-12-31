@@ -71,7 +71,7 @@ def fmt(b): return "(" + ", ".join(f"{x:.3f}" for x in b) + ")"
 
 CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit": (1572, 884), "fill": (16, 9)}),
          ("film", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (1572, 658), "fill": (da, 1)}),
-         ("full", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (1920, 884), "fill": (da, 1), "stretch": (da, 1)}),
+         ("full", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (da, 1), "fill": (da, 1), "stretch": (da, 1)}),
          ("portrait", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (498, 1080)}),
          ("video4k", ["-s", "3840x2160@60", "-fps", "60", "-h265"], {"auto": (16, 9)})]
 for name, args, modes in CASES:

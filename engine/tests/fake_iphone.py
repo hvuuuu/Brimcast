@@ -2,7 +2,7 @@
 """iPhone giả: tìm máy qua mDNS, bắt tay mã hoá rồi phát một file .kmv đúng giao thức AirPlay mirroring.
 Dùng: fake_iphone.py <file.kmv> [--host IP --port N] [--name "Kín Màn"] [--seconds 10] --playfair <libplayfair.so>
 Chỉ để test engine. libplayfair.so dịch từ lib/playfair của UxPlay: gcc -shared -fPIC -O2 -o libplayfair.so lib/playfair/*.c."""
-import argparse, ctypes, hashlib, os, plistlib, socket, struct, sys, threading, time
+import argparse, ctypes, hashlib, os, pathlib, plistlib, socket, struct, sys, threading, time
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -81,66 +81,139 @@ def nals(au):
         out.append(au[j + 3:e]); i = e if k >= 0 else len(au)
     return out
 
+class Phone:
+    """Một phiên AirPlay: phản chiếu, và chuyển sang phát thẳng kiểu YouTube rồi quay lại."""
+    U, B = "rtsp://x/1", "application/x-apple-binary-plist"
+    def __init__(self, host, port, playfair):
+        self.host, self.port = host, port
+        r = self.r = Rtsp(host, port)
+        self.info = plistlib.loads(r("GET", "/info"))
+        # pair-setup / pair-verify
+        ed, ec = Ed25519PrivateKey.generate(), X25519PrivateKey.generate()
+        server_ed = r("POST", "/pair-setup", pub(ed)); assert len(server_ed) == 32
+        x = r("POST", "/pair-verify", b"\1\0\0\0" + pub(ec) + pub(ed)); server_ec, enc = x[:32], x[32:]
+        secret = ec.exchange(X25519PublicKey.from_public_bytes(server_ec))
+        c = ctr(sha(b"Pair-Verify-AES-Key", secret)[:16], sha(b"Pair-Verify-AES-IV", secret)[:16])
+        Ed25519PublicKey.from_public_bytes(server_ed).verify(c.update(enc), server_ec + pub(ec))
+        r("POST", "/pair-verify", b"\0\0\0\0" + c.update(ed.sign(pub(ec) + server_ec)))
+        # FairPlay
+        assert len(r("POST", "/fp-setup", b"FPLY\3\1\1\0\0\0\0\4\2\0\0\xbb")) == 142
+        msg3 = b"FPLY\3\1\3\0\0\0\0\x98" + b"\0\x8f\x1a\x9c" + os.urandom(148)
+        assert r("POST", "/fp-setup", msg3)[12:] == msg3[144:]; ekey = os.urandom(72)
+        pf = ctypes.CDLL(os.path.abspath(playfair)); key = ctypes.create_string_buffer(16)
+        pf.playfair_decrypt(ctypes.create_string_buffer(msg3, 164), ctypes.create_string_buffer(ekey, 72), key)
+        self.key = sha(key.raw, secret)[:16]
+        ntp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); ntp.bind(("0.0.0.0", 0)); self.seen = []
+        threading.Thread(target=ntp_server, args=(ntp, self.seen), daemon=True).start()
+        r("SETUP", self.U, bp({"deviceID": "AA:BB:CC:DD:EE:FF", "model": "iPhone17,2", "name": "iPhone của Huy", "ekey": ekey, "eiv": os.urandom(16),
+                               "timingProtocol": "NTP", "timingPort": ntp.getsockname()[1], "isScreenMirroringSession": True}), self.B)
+        self.th = None; self.sent = 0; self.alive = True
+        threading.Thread(target=self.feedback, daemon=True).start()
+    def feedback(self):
+        while self.alive:
+            time.sleep(2)
+            try: self.r("POST", "/feedback")
+            except (OSError, SystemExit): return
+    def audio(self):
+        return plistlib.loads(self.r("SETUP", self.U, bp({"streams": [{"type": 96, "ct": 8, "spf": 480, "audioFormat": 0x1000000, "controlPort": 50000, "isMedia": True, "usingScreen": True, "sr": 44100}]}), self.B))["streams"][0]["dataPort"]
+    def mirror(self, file):
+        sid = int.from_bytes(os.urandom(8), "big") >> 1
+        port = plistlib.loads(self.r("SETUP", self.U, bp({"streams": [{"type": 110, "streamConnectionID": sid}]}), self.B))["streams"][0]["dataPort"]
+        self.stop = threading.Event(); self.broken = None
+        self.th = threading.Thread(target=self.stream, args=(port, sid, file, self.stop), daemon=True); self.th.start()
+        return port
+    def end_mirror(self, teardown=True):
+        self.stop.set(); self.th.join()
+        if teardown: self.r("TEARDOWN", self.U, bp({"streams": [{"type": 110}]}), self.B)
+    def stream(self, port, sid, file, stop):
+        v = socket.create_connection((self.host, port), 10); v.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        enc = ctr(sha(b"AirPlayStreamKey%d" % sid, self.key)[:16], sha(b"AirPlayStreamIV%d" % sid, self.key)[:16])
+        b = open(file, "rb").read(); hevc, fps, W, H = struct.unpack("<BBHH", b[4:10]); aus, o = [], 10
+        while o + 4 <= len(b): n = struct.unpack("<I", b[o:o + 4])[0]; aus.append(nals(b[o + 4:o + 4 + n])); o += 4 + n
+        def send(kind, opt, ts, body, extra=b""):
+            head = struct.pack("<I", len(body)) + bytes(kind) + bytes(opt) + struct.pack("<Q", ts) + extra
+            v.sendall(head.ljust(128, b"\0") + body)
+        typ = (lambda n: n[0] >> 1 & 63) if hevc else (lambda n: n[0] & 31)
+        PS = (32, 33, 34) if hevc else (7, 8); DROP = PS + ((35, 39, 40) if hevc else (9, 6))
+        t0, i = clock(), 0
+        try:
+            while not stop.is_set():
+                fr = aus[i % len(aus)]; ts = q32(t0 + i / fps)
+                ps = {typ(n): n for n in fr if typ(n) in PS}
+                if len(ps) == len(PS):
+                    if hevc: body = b"\0\0\0\0hvc1" + bytes(0x75 - 8) + b"".join(bytes([0xA0 + k, 0, 1]) + struct.pack(">H", len(ps[t])) + ps[t] for k, t in enumerate(PS))
+                    else: body = b"\1" + ps[7][1:4] + b"\xff\xe1" + struct.pack(">H", len(ps[7])) + ps[7] + b"\1" + struct.pack(">H", len(ps[8])) + ps[8]
+                    f = struct.pack("<2f", W, H); send((1, 0), (0x1e if hevc else 0x16, 1), ts, body, f + bytes(16) + f + bytes(8) + f)
+                vcl = b"".join(struct.pack(">I", len(n)) + n for n in fr if typ(n) not in DROP)
+                send((0, 0x10 if i % len(aus) == 0 else 0), (0, 0), ts, enc.update(vcl)); self.sent += 1; i += 1
+                if i % fps == 0: send((5, 0), (0, 0), 0, bp({"SentFPS": float(fps), "bitrate": 12345, "name": "x"}))     # báo cáo mỗi giây như iPhone thật
+                w = t0 + i / fps - clock()
+                if w > 0: time.sleep(w)
+        except OSError as e: self.broken = e
+        v.close()
+    def close(self):
+        self.alive = False; self.r("TEARDOWN", self.U, bp({}), self.B); self.r.s.close()
+
+class YouTube:
+    """Phát thẳng: hai kết nối HTTP, một để ra lệnh, một để máy nhận hỏi ngược lại từng playlist."""
+    def __init__(self, phone, folder, web, start=0.0, rate=1.0, on_open=lambda: None):
+        self.sid = "%08X-0000-4000-8000-000000000000" % int.from_bytes(os.urandom(4), "big"); self.uuid = "U" + self.sid
+        self.folder, self.web = pathlib.Path(folder), web
+        self.c = socket.create_connection((phone.host, phone.port), 10); self.e = socket.create_connection((phone.host, phone.port), 10)
+        self.lock = threading.Lock()
+        self.cmd("GET", "/server-info"); on_open()          # iPhone tắt phản chiếu ngay sau bước này
+        self.req(self.e, "POST", "/reverse", extra="Upgrade: PTTH/1.0\r\nConnection: Upgrade\r\nX-Apple-Purpose: event\r\n")
+        self.rate(rate)                       # iPhone thật gửi tốc độ trước cả khi mở video
+        threading.Thread(target=self.events, daemon=True).start()
+        self.cmd("POST", "/play", bp({"uuid": self.uuid, "Content-Location": "mlhls://localhost/x/master.m3u8", "Start-Position-Seconds": start, "clientProcName": "YouTube"}))
+    def req(self, s, method, path, body=b"", extra=""):
+        s.sendall(f"{method} {path} HTTP/1.1\r\nX-Apple-Session-ID: {self.sid}\r\n{extra}Content-Length: {len(body)}\r\n".encode() + (b"Content-Type: application/x-apple-binary-plist\r\n" if body else b"") + b"\r\n" + body)
+        return self.read(s)
+    def read(self, s):
+        b = b""
+        while b"\r\n\r\n" not in b:
+            d = s.recv(1)
+            if not d: raise OSError("dong")
+            b += d
+        ln = next((int(x.split(b":")[1]) for x in b.split(b"\r\n") if x.lower().startswith(b"content-length")), 0); body = b""
+        while len(body) < ln: body += s.recv(ln - len(body))
+        return b, body
+    def cmd(self, *a):
+        with self.lock: return self.req(self.c, *a)
+    def rate(self, r): self.cmd("POST", f"/rate?value={r:.6f}")
+    def scrub(self, t): self.cmd("POST", f"/scrub?position={t:.6f}")
+    def info(self): return plistlib.loads(self.cmd("GET", "/playback-info")[1] or b"<plist><dict/></plist>")
+    def playlist(self, url):
+        if url.endswith("master.m3u8"):
+            return ('#EXTM3U\n#EXT-X-MEDIA:URI="mlhls://localhost/x/a/a.m3u8",TYPE=AUDIO,GROUP-ID="a",NAME="Default",DEFAULT=YES,AUTOSELECT=YES\n'
+                    '#EXT-X-STREAM-INF:BANDWIDTH=2000000,CODECS="avc1.4d401f,mp4a.40.2",RESOLUTION=1280x720,FRAME-RATE=30,AUDIO="a"\nmlhls://localhost/x/v/v.m3u8\n')
+        n = "a" if "/a/" in url else "v"
+        return "".join(f"{self.web}/{l}\n" if l.endswith(".ts") else l + "\n" for l in (self.folder / f"{n}.m3u8").read_text().splitlines())
+    def events(self):
+        try:
+            while True:
+                q = plistlib.loads(self.read(self.e)[1]); self.e.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                u, i = q["request"]["FCUP_Response_URL"], q["request"]["FCUP_Response_RequestID"]
+                self.cmd("POST", "/action", bp({"type": "unhandledURLResponse", "params": {"FCUP_Response_StatusCode": 0, "FCUP_Response_RequestID": i, "FCUP_Response_URL": u,
+                                                                                       "FCUP_Response_Data": self.playlist(u).encode()}}))
+        except (OSError, plistlib.InvalidFileException, Exception) as x: self.why = x
+    def leave(self):
+        self.rate(0); self.cmd("POST", "/action", bp({"type": "playlistRemove", "params": {"item": {"uuid": self.uuid}}})); self.cmd("POST", "/stop")
+        self.c.close(); self.e.close()
+
+bp = lambda o: plistlib.dumps(o, fmt=plistlib.FMT_BINARY)
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("file"); ap.add_argument("--host"); ap.add_argument("--port", type=int); ap.add_argument("--name", default="Kín Màn")
     ap.add_argument("--seconds", type=float, default=10); ap.add_argument("--playfair", required=True); a = ap.parse_args()
     if not a.port:
         n, (a.host, a.port) = discover(a.name); step(f"mDNS thay {n!r} o {a.host}:{a.port}")
-    r = Rtsp(a.host, a.port)
-    info = plistlib.loads(r("GET", "/info")); d = info["displays"][0]
-    step(f"/info: {info.get('name')!r}, xin {d['widthPixels']}x{d['heightPixels']}, toi da {d['maxFPS']} fps")
+    p = Phone(a.host, a.port, a.playfair); d = p.info["displays"][0]
+    step(f"bat tay xong; {p.info.get('name')!r} xin {d['widthPixels']}x{d['heightPixels']}, toi da {d['maxFPS']} fps")
+    v, au = p.mirror(a.file), p.audio(); p.r("RECORD", p.U); step(f"SETUP hinh cong {v}, tieng cong {au}")
+    time.sleep(a.seconds)
+    if p.broken: raise SystemExit(f"LOI duong hinh: {p.broken}")
+    p.end_mirror(); step(f"da gui {p.sent} khung, NTP hoi {len(p.seen)} lan"); assert p.seen
+    p.close(); step("ngat ket noi")
 
-    # pair-setup / pair-verify
-    ed, ec = Ed25519PrivateKey.generate(), X25519PrivateKey.generate()
-    server_ed = r("POST", "/pair-setup", pub(ed)); assert len(server_ed) == 32
-    x = r("POST", "/pair-verify", b"\1\0\0\0" + pub(ec) + pub(ed)); server_ec, enc = x[:32], x[32:]
-    secret = ec.exchange(X25519PublicKey.from_public_bytes(server_ec))
-    c = ctr(sha(b"Pair-Verify-AES-Key", secret)[:16], sha(b"Pair-Verify-AES-IV", secret)[:16])
-    Ed25519PublicKey.from_public_bytes(server_ed).verify(c.update(enc), server_ec + pub(ec))
-    r("POST", "/pair-verify", b"\0\0\0\0" + c.update(ed.sign(pub(ec) + server_ec))); step("pair-verify: chu ky hai ben dung")
-
-    # FairPlay
-    assert len(r("POST", "/fp-setup", b"FPLY\3\1\1\0\0\0\0\4\2\0\0\xbb")) == 142
-    msg3 = b"FPLY\3\1\3\0\0\0\0\x98" + b"\0\x8f\x1a\x9c" + os.urandom(148)
-    assert r("POST", "/fp-setup", msg3)[12:] == msg3[144:]; ekey = os.urandom(72)
-    pf = ctypes.CDLL(os.path.abspath(a.playfair)); key = ctypes.create_string_buffer(16)
-    pf.playfair_decrypt(ctypes.create_string_buffer(msg3, 164), ctypes.create_string_buffer(ekey, 72), key)
-    key = sha(key.raw, secret)[:16]; step("fp-setup xong")
-
-    ntp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); ntp.bind(("0.0.0.0", 0)); seen = []
-    threading.Thread(target=ntp_server, args=(ntp, seen), daemon=True).start()
-    bp = lambda o: plistlib.dumps(o, fmt=plistlib.FMT_BINARY); U = "rtsp://x/1"; B = "application/x-apple-binary-plist"
-    r("SETUP", U, bp({"deviceID": "AA:BB:CC:DD:EE:FF", "model": "iPhone17,2", "name": "iPhone của Huy", "ekey": ekey, "eiv": os.urandom(16),
-                      "timingProtocol": "NTP", "timingPort": ntp.getsockname()[1], "isScreenMirroringSession": True}), B)
-    sid = int.from_bytes(os.urandom(8), "big") >> 1
-    port = plistlib.loads(r("SETUP", U, bp({"streams": [{"type": 110, "streamConnectionID": sid}]}), B))["streams"][0]["dataPort"]
-    au = plistlib.loads(r("SETUP", U, bp({"streams": [{"type": 96, "ct": 8, "spf": 480, "audioFormat": 0x1000000, "controlPort": 50000, "isMedia": True, "usingScreen": True, "sr": 44100}]}), B))
-    assert au["streams"][0]["dataPort"]; r("RECORD", U); step(f"SETUP hinh cong {port}, tieng cong {au['streams'][0]['dataPort']}")
-
-    v = socket.create_connection((a.host, port), 10); v.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-    enc = ctr(sha(b"AirPlayStreamKey%d" % sid, key)[:16], sha(b"AirPlayStreamIV%d" % sid, key)[:16])
-    b = open(a.file, "rb").read(); hevc, fps, W, H = struct.unpack("<BBHH", b[4:10]); aus, o = [], 10
-    while o + 4 <= len(b): n = struct.unpack("<I", b[o:o + 4])[0]; aus.append(nals(b[o + 4:o + 4 + n])); o += 4 + n
-    def send(kind, opt, ts, body, extra=b""):
-        head = struct.pack("<I", len(body)) + bytes(kind) + bytes(opt) + struct.pack("<Q", ts) + extra
-        v.sendall(head.ljust(128, b"\0") + body)
-    typ = (lambda n: n[0] >> 1 & 63) if hevc else (lambda n: n[0] & 31)
-    PS = (32, 33, 34) if hevc else (7, 8); DROP = PS + ((35, 39, 40) if hevc else (9, 6))
-    t0, sent, i, fb = clock(), 0, 0, time.time()
-    while clock() - t0 < a.seconds:
-        fr = aus[i % len(aus)]; ts = q32(t0 + i / fps)
-        ps = {typ(n): n for n in fr if typ(n) in PS}
-        if len(ps) == len(PS):
-            if hevc: body = b"\0\0\0\0hvc1" + bytes(0x75 - 8) + b"".join(bytes([0xA0 + k, 0, 1]) + struct.pack(">H", len(ps[t])) + ps[t] for k, t in enumerate(PS))
-            else: body = b"\1" + ps[7][1:4] + b"\xff\xe1" + struct.pack(">H", len(ps[7])) + ps[7] + b"\1" + struct.pack(">H", len(ps[8])) + ps[8]
-            f = struct.pack("<2f", W, H); send((1, 0), (0x1e if hevc else 0x16, 1), ts, body, f + bytes(16) + f + bytes(8) + f)
-        vcl = b"".join(struct.pack(">I", len(n)) + n for n in fr if typ(n) not in DROP)
-        send((0, 0x10 if i % len(aus) == 0 else 0), (0, 0), ts, enc.update(vcl)); sent += 1; i += 1
-        if i % fps == 0:                         # báo cáo mỗi giây như iPhone thật
-            send((5, 0), (0, 0), 0, bp({"SentFPS": float(fps), "bitrate": 12345, "name": "x"}))
-        if time.time() - fb > 2: fb = time.time(); r("POST", "/feedback")
-        w = t0 + i / fps - clock()
-        if w > 0: time.sleep(w)
-    step(f"da gui {sent} khung, NTP hoi {len(seen)} lan"); assert seen
-    v.close(); r("TEARDOWN", U, bp({"streams": [{"type": 110}]}), B); r("TEARDOWN", U, bp({}), B); step("ngat ket noi")
-main()
+if __name__ == "__main__": main()

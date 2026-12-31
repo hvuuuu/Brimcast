@@ -37,3 +37,4 @@ Start-Process "$dir\Uninstall Kin Man.exe" -ArgumentList '/S' -Wait; Start-Sleep
 if (Test-Path "$dir\Kin Man.exe") { throw 'go khong sach' }
 if ((netsh advfirewall firewall show rule name="Kin Man" | Out-String) -match 'Kin Man') { throw 'con sot luat tuong lua' }
 Write-Host 'Cai, chay, go: dat'
+exit 0

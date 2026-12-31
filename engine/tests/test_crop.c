@@ -16,11 +16,11 @@ static void paint(int l, int t, int r, int b, int bright) {
 static int run(km_bars_t *s, int64_t from, int64_t ms) { int n = 0; for (int64_t t = from; t < from + ms; t += 100) n += km_bars_update(s, img, W, t); return n; }
 int main(void) {
     const double da = 16.0 / 9;
-    km_bars_t s; km_rect_t c;
+    km_bars_t s; km_rect_t c; bool st;
     /* video 16:9 giữa khung iPhone: cắt đúng 213 px mỗi bên, phủ kín */
     km_bars_reset(&s, W, H); paint(213, 0, 213, 0, 80);
     run(&s, 0, 500); OK(s.bars.l == 0, "cat qua som");
-    run(&s, 500, 1000); c = km_crop_for(KM_AUTO, W, H, s.bars, da);
+    run(&s, 500, 1000); c = km_crop_for(KM_AUTO, W, H, s.bars, da, &st);
     OK(abs(c.l - 213) <= 4 && abs(c.r - 213) <= 4 && c.t <= 4, "16:9 -> %d %d %d %d", c.l, c.t, c.r, c.b);
     double a = (double) (W - c.l - c.r) / (H - c.t - c.b); OK(a > da * .995 && a < da * 1.005, "ti le %f", a);
     /* thanh điều khiển sáng lên ở viền: nới ra trong 0.2 s, rồi phải đợi lâu hơn mới cắt lại */
@@ -34,17 +34,23 @@ int main(void) {
     paint(700, 300, 700, 300, 80); OK(run(&s, 19000, 5000) == 0, "vat sang giua lam doi vung cat");
     /* phim 2.39 trong khung 16:9: viền cả bốn phía */
     int fh = (int) (1920 / 2.39), tb = (H - fh) / 2;
-    km_bars_reset(&s, W, H); paint(213, tb, 213, tb, 60); run(&s, 0, 1500); c = km_crop_for(KM_AUTO, W, H, s.bars, da);
-    OK(abs(c.l - 213) <= 4 && abs(c.t - tb) <= 4, "2.39 -> %d %d", c.l, c.t);
+    km_bars_reset(&s, W, H); paint(213, tb, 213, tb, 60); run(&s, 0, 1500); c = km_crop_for(KM_AUTO, W, H, s.bars, da, &st);
+    OK(abs(c.l - 213) <= 4 && abs(c.t - tb) <= 4 && !st, "2.39 -> %d %d", c.l, c.t);
     /* phụ đề nằm trong viền dưới: không cắt mất phụ đề */
     for (int k = 0; k < 36; k++) memset(img + (H - 80 + k) * W + 900, 220, 400); run(&s, 2000, 300); OK(s.bars.b == 0 && s.bars.l > 200, "phu de bi cat: b=%d l=%d", s.bars.b, s.bars.l);
-    /* game tràn viền: Auto giữ nguyên, Fill cắt hai bên khoảng 9%, Fit không đụng */
+    /* game tràn viền: Auto cắt 6% mỗi mép rồi kéo nhẹ, Fill cắt hai bên khoảng 9%, Fit không đụng */
     km_bars_reset(&s, W, H); paint(0, 0, 0, 0, 80); run(&s, 0, 3000);
-    c = km_crop_for(KM_AUTO, W, H, s.bars, da); OK(!c.l && !c.t, "auto cat game");
-    c = km_crop_for(KM_FILL, W, H, s.bars, da); OK(c.l == 212 && c.r == 212 && !c.t, "fill %d %d", c.l, c.t);
-    c = km_crop_for(KM_FIT, W, H, s.bars, da); OK(!c.l && !c.t, "fit");
+    c = km_crop_for(KM_AUTO, W, H, s.bars, da, &st);
+    OK(c.l == 140 && c.r == 140 && !c.t && st, "auto game: cat %d, keo %d", c.l, st);
+    OK((double) (W - 280) / H / da < 1.08, "keo qua tay");
+    /* video m từng xem: 1.84 và 1.90, trước đây chừa viền mỏng trên dưới */
+    c = km_crop_for(KM_AUTO, 3840, 1768, (km_rect_t) {292, 0, 292, 0}, da, &st); a = (3840.0 - c.l - c.r) / (1768 - c.t - c.b); OK(!st && a > da * .997 && a < da * 1.003, "1.84 -> %f", a);
+    c = km_crop_for(KM_AUTO, 3840, 1768, (km_rect_t) {298, 32, 298, 32}, da, &st); a = (3840.0 - c.l - c.r) / (1768 - c.t - c.b); OK(!st && a > da * .997 && a < da * 1.003, "1.90 -> %f", a);
+    c = km_crop_for(KM_FILL, W, H, s.bars, da, &st); OK(c.l == 212 && c.r == 212 && !c.t, "fill %d %d", c.l, c.t);
+    c = km_crop_for(KM_FIT, W, H, s.bars, da, &st); OK(!c.l && !c.t, "fit");
     /* iPhone dọc: Fill không được cắt mất gần hết hình */
-    c = km_crop_for(KM_FILL, 498, 1080, (km_rect_t) {0,0,0,0}, da); OK(!c.l && !c.t, "doc bi cat");
+    c = km_crop_for(KM_FILL, 498, 1080, (km_rect_t) {0,0,0,0}, da, &st); OK(!c.l && !c.t, "doc bi cat");
+    c = km_crop_for(KM_AUTO, 498, 1080, (km_rect_t) {0,0,0,0}, da, &st); OK(!c.l && !c.t && !st, "auto doc bi cat");
     printf(fails ? "%d loi\n" : "crop: dat het\n", fails);
     return fails != 0;
 }

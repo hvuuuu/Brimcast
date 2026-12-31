@@ -8,12 +8,12 @@ export function Stage({ s, t, sample, mode, da }: { s: State; t: Text; sample: S
   const d = SAMPLES[sample]
   const w = live ? live.w : d.w
   const h = live ? live.h : d.h
-  const crop = live ? live.crop : cropFor(mode, d.w, d.h, d.bars, da)
+  const { crop, stretch } = live ?? cropFor(mode, d.w, d.h, d.bars, da)
   // khi đang chiếu thật, engine chỉ cho biết phần đã cắt
   const bars = live ? live.crop : d.bars
-  const p = place(mode, w, h, crop, da)
+  const p = place(stretch, w, h, crop, da)
   const pct = (v: number) => `${(v * 100).toFixed(3)}%`
-  const cover = Math.round(coverage(mode, w, h, crop, bars, da) * 100)
+  const cover = Math.round(coverage(stretch, w, h, crop, bars, da) * 100)
   return (
     <figure className="stage">
       <div className="monitor" style={{ aspectRatio: String(da) }} role="img" aria-label={t.covered(cover)}>

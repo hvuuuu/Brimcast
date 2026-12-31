@@ -77,7 +77,7 @@ async function main(): Promise<void> {
 
   async function start(): Promise<void> {
     if (!engine.installed) { state.phase = 'failed'; notice('engine-missing'); return }
-    video = null
+    video = null; links = 0; clearTimeout(idle)
     Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false })
     push()
     const args = sessionArgs(state.settings, monitor())
@@ -90,21 +90,29 @@ async function main(): Promise<void> {
     slowStart = setTimeout(() => { if (state.phase === 'starting') { log('engine không sẵn sàng sau 45 giây'); engine.kill() } }, 45000)
   }
 
+  let idle: NodeJS.Timeout | undefined
+  let links = 0
+  let ticks = 0
   function onEvent(e: EngineEvent): void {
     if (e.ev !== 'stats') log(`@ ${JSON.stringify(e)}`)
     switch (e.ev) {
       case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; push(); break
       case 'client': state.client = e.name; push(); break
-      case 'connections': if (e.n === 0) { state.client = ''; push() } break
+      case 'connections': links = e.n; if (e.n === 0) { state.client = ''; push() } break
       case 'stream':
-        state.phase = e.on ? 'streaming' : 'waiting'
-        if (e.on) { crashes = 0; watch.reset(); state.notice = null } else state.stats = null
-        push()
-        if (!e.on && state.needsReconnect && !state.demo) void start()
+        clearTimeout(idle)
+        if (e.on) { state.phase = 'streaming'; crashes = 0; watch.reset(); state.notice = null; push() }
+        // đang chuyển giữa phản chiếu và YouTube thì hình tắt chừng một giây rồi có lại, đừng vội coi là xong
+        else idle = setTimeout(() => {
+          if (state.phase !== 'streaming') return
+          state.phase = 'waiting'; state.stats = null; push()
+          if (state.needsReconnect && !state.demo) void start()
+        }, links > 0 ? 2500 : 0)
         break
       case 'stats': {
         const { ev: _ev, ...s } = e
         state.stats = s
+        if (++ticks % 10 === 0) log(`= ${JSON.stringify(s)}`)
         if (state.settings.preset === 'auto' && s.codec !== 'hls' && !state.demo && watch.add(s)) {
           const t = effectiveTier(state.settings, monitor())
           if (t < TIERS.length - 1) {
