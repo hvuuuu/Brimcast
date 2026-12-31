@@ -27,11 +27,12 @@ function Hud() {
       <span>{x.w} × {x.h}</span>
       <span>{t.modes[x.mode]}{x.codec !== 'hls' && `, ${x.mbps.toFixed(1)} Mb/s`}{x.dropped > 0 && `, ${t.lost.toLowerCase()} ${x.dropped}`}</span>
     </div>}
-    {(s.settings.hud || s.hint) && <div className="hudbox hudkeys">
+    {s.settings.keys && (s.settings.hud || s.hint) && <div className="hudbox hudkeys">
       <span><kbd>M</kbd>{t.keyMode}: {t.modes[x.mode]}</span>
       <span><kbd>F</kbd>{t.fullscreen}</span>
-      <span><kbd>S</kbd>{t.keyStats}</span>
+      <span><kbd>S</kbd>{s.settings.hud ? t.hideStats : t.showStats}</span>
       <span><kbd>Esc</kbd>{t.keyShrink}</span>
+      <span><kbd>H</kbd>{t.hideKeys}</span>
     </div>}
     </div>
     </>

@@ -23,7 +23,7 @@ Có bản mới thì app tự tải về từ Releases rồi hiện nút **Cập
 
 App nhớ kiểu hình riêng cho ba tình huống: xem video, chơi game (và dùng app), cầm dọc. Đổi lúc đang xem gì thì chỉ áp dụng cho thứ đó.
 
-Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S` số liệu, `Esc` thu nhỏ. Khi hình giật ở mức Tự động, app mời bấm `R` để kết nối lại ở mức thấp hơn.
+Phím trên cửa sổ hình: `F` toàn màn hình, `M` đổi kiểu hình, `S` số liệu, `H` ẩn hoặc hiện hướng dẫn phím, `Esc` thu nhỏ. Khi hình giật ở mức Tự động, app mời bấm `R` để kết nối lại ở mức thấp hơn.
 
 **Báo lỗi** lưu nhật ký vào thư mục Tải xuống, đã lọc tên máy, tên iPhone và địa chỉ mạng. App không tự gửi gì đi.
 

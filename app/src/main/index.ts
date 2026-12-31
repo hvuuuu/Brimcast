@@ -107,7 +107,7 @@ async function main(): Promise<void> {
     if (tier !== null) offerTimer = setTimeout(() => { offer(null); push() }, 30000)
   }
 
-  /** Nhắc phím tắt lúc hình vừa lên rồi tự ẩn cho khỏi vướng. Đang bật số liệu thì luôn hiện cạnh đó. */
+  /** Nhắc phím tắt lúc hình vừa lên và mỗi khi bấm M, rồi tự ẩn cho khỏi vướng. Đang bật số liệu thì luôn hiện cạnh đó. */
   let hintTimer: NodeJS.Timeout | undefined
   function hint(ms: number): void {
     clearTimeout(hintTimer)
@@ -163,7 +163,7 @@ async function main(): Promise<void> {
       case 'mode':
         if (state.stats) Object.assign(state.stats, { scene: e.scene, mode: e.mode })
         // khác với cài đặt nghĩa là vừa bấm M trên hình
-        if (state.settings.modes[e.scene] !== e.mode) { state.settings.modes[e.scene] = e.mode; save(settingsFile, state.settings); toast(e.scene) }
+        if (state.settings.modes[e.scene] !== e.mode) { state.settings.modes[e.scene] = e.mode; save(settingsFile, state.settings); toast(e.scene); hint(5000) }
         push(); break
       case 'window':
         video = e
@@ -171,6 +171,10 @@ async function main(): Promise<void> {
         push(); break
       case 'key':
         if (e.key === 'stats') void apply({ hud: !state.settings.hud })
+        else if (e.key === 'keys') {      // đang hiện thì ẩn hẳn, đang ẩn thì hiện lại
+          const shown = state.settings.keys && (state.settings.hud || state.hint)
+          hint(shown ? 0 : 10000); void apply({ keys: !shown })
+        }
         else if (e.key === 'lower') { if (state.offer) { state.notice = null; void start() } }
         else { state.demo = null; void start() }      // đóng cửa sổ hình = ngắt kết nối
         break
@@ -218,10 +222,10 @@ async function main(): Promise<void> {
   function placeHud(): void {
     if (!hud || hud.isDestroyed() || noWindow) return
     const v = video
-    if (!v?.visible || (!state.settings.hud && !state.offer && !state.hint && !state.toast) || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
+    if (!v?.visible || (!state.settings.hud && !state.offer && !(state.hint && state.settings.keys) && !state.toast) || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
     const r = { x: v.x, y: v.y, width: v.w, height: v.h }
     const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r
-    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: Math.round(dip.width) - 32, height: state.offer || dip.width < 1200 ? 400 : 110 }
+    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: Math.round(dip.width) - 32, height: state.offer || dip.width < 1412 ? 420 : 125 }
     const c = hud.getBounds()
     if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) hud.setBounds(b)
     if (!hud.isVisible()) { hud.showInactive(); hud.setAlwaysOnTop(true, 'screen-saver') }
@@ -231,7 +235,7 @@ async function main(): Promise<void> {
   const loadPage = (w: BrowserWindow, page: string): Promise<void> =>
     process.env.ELECTRON_RENDERER_URL ? w.loadURL(`${process.env.ELECTRON_RENDERER_URL}/${page}`) : w.loadFile(join(import.meta.dirname, '../renderer', page))
 
-  hud = new BrowserWindow({ width: 960, height: 110, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: prefs })
+  hud = new BrowserWindow({ width: 960, height: 125, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: prefs })
   hud.setIgnoreMouseEvents(true)
   void loadPage(hud, 'hud.html')
 

@@ -222,6 +222,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case VK_ESCAPE: set_fullscreen(false); return 0;
         case 'M': km_cycle_mode(); return 0;
         case 'R': km_emit("{\"ev\":\"key\",\"key\":\"lower\"}"); return 0;    /* app chỉ nhận khi đang mời hạ mức */
+        case 'H': km_emit("{\"ev\":\"key\",\"key\":\"keys\"}"); return 0;
         case 'S': km_emit("{\"ev\":\"key\",\"key\":\"stats\"}"); return 0;
         }
         break;

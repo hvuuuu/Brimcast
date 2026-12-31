@@ -99,4 +99,4 @@ kbd { min-width: 24px; padding: 1px 6px; border: 1px solid rgb(241 244 250 / .45
 .steps span { padding: 2px 10px; border-radius: 4px; color: rgb(241 244 250 / .7); }
 .steps .on { background: #f1f4fa; color: #0b1322; font-weight: 600; }
 /* cửa sổ nhỏ: thông báo nằm trên, số liệu xuống dưới, không đè nhau */
-@media (max-width: 1167px) { .toast { position: static; transform: none; display: grid; width: max-content; margin: 0 auto 8px; } }
+@media (max-width: 1379px) { .toast { position: static; transform: none; display: grid; width: max-content; margin: 0 auto 8px; } }

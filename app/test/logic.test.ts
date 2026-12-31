@@ -58,8 +58,9 @@ it('đọc stdout bị cắt giữa dòng và bỏ qua dòng hỏng', () => {
 })
 
 it('file cài đặt hỏng không làm sai kiểu', () => {
-  const m = merge(defaults('vi'), { modes: { game: 'fit', video: 'x' }, preset: 'max', custom: { height: 9999, fps: 30 }, display: '1;rm', monitor: 'C:', hud: 'yes', theme: 'hồng' })
-  expect(m).toMatchObject({ modes: { video: 'auto', game: 'fit', portrait: 'auto' }, preset: 'max', custom: { height: 1080, fps: 30 }, display: '', monitor: '', hud: false, theme: 'system' })
+  const m = merge(defaults('vi'), { modes: { game: 'fit', video: 'x' }, preset: 'max', custom: { height: 9999, fps: 30 }, display: '1;rm', monitor: 'C:', hud: 'yes', keys: 0, theme: 'hồng' })
+  expect(m).toMatchObject({ modes: { video: 'auto', game: 'fit', portrait: 'auto' }, preset: 'max', custom: { height: 1080, fps: 30 }, display: '', monitor: '', hud: false, keys: true, theme: 'system' })
+  expect(merge(m, { keys: false }).keys).toBe(false)
   // tên mặc định đổi theo tên mới, tên tự đặt thì giữ
   expect(merge(defaults('vi'), { name: 'Kín Màn (MAY-AN)' }).name).toBe('Brimcast (MAY-AN)'); expect(merge(defaults('vi'), { name: 'Phòng khách' }).name).toBe('Phòng khách')
   // nâng từ 0.3.0: một kiểu hình chung thành ba

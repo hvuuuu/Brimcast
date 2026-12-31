@@ -66,6 +66,7 @@ These work while the picture window is active.
 | `F` | Toggle full screen |
 | `M` | Change the picture mode for what's showing |
 | `S` | Show or hide stats |
+| `H` | Show or hide the shortcut keys on the picture |
 | `R` | Reconnect at a lower quality, when Brimcast offers it |
 | `Esc` | Leave full screen |
 
