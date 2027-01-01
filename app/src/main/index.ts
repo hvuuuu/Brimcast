@@ -349,7 +349,9 @@ async function main(): Promise<void> {
   })
   ipcMain.on('bar-size', (e, w: number, h: number) => {
     if (e.sender !== bar?.webContents || !(w > 0 && w < 1000 && h > 0 && h < 1000)) return
-    barBox = { w: Math.ceil(w), h: Math.ceil(h) }; placeBar(); bar.moveTop()
+    barBox = { w: Math.ceil(w), h: Math.ceil(h) }; placeBar()
+    // moveTop làm hiện cả cửa sổ đang ẩn mà trang bên trong không hay biết: thanh trống trơn, bấm xuyên qua
+    if (bar.isVisible()) bar.moveTop()
   })
   ipcMain.handle('press', (_e, what: Press) => { if (PRESSES.includes(what)) press(what) })
 
