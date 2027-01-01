@@ -4,7 +4,7 @@
 
 *Trước bản 0.4.0 app này tên là Kín Màn.*
 
-Chiếu màn iPhone lên màn hình Windows qua wifi, tự bỏ viền đen để video phủ kín màn. Miễn phí, không quảng cáo, không cần đăng nhập, không cài gì lên iPhone.
+Chiếu màn iPhone lên màn hình Windows qua wifi, tự bỏ viền đen để video phủ kín màn. Miễn phí, không quảng cáo, không cần đăng nhập, không cài app nào lên iPhone.
 
 ## Cài và dùng
 
@@ -25,12 +25,30 @@ App nhớ kiểu hình riêng cho ba tình huống: xem video, chơi game (và d
 
 Phím trên cửa sổ hình: `F1` ẩn hoặc hiện hướng dẫn phím, `F2` số liệu, `F3` đổi kiểu hình, `F8` đổi chuột phím giữa iPhone và Windows (khi đã thiết lập điều khiển), `F11` toàn màn hình. Khi hình giật ở mức Tự động, app mời bấm `F5` để kết nối lại ở mức thấp hơn.
 
+## Điều khiển iPhone bằng chuột và phím
+
+Không bắt buộc, thiết lập rồi mới bật. Cần iOS 27 trở lên, và chỉ cắm cáp lần đầu.
+
+1. Cài [Apple Devices](https://support.apple.com/118290) trên máy tính rồi mở lên một lần.
+2. Cắm iPhone, mở khoá và bấm **Tin cậy**.
+3. Trong Brimcast, mục **Điều khiển bằng chuột và phím**, bấm **Thiết lập bằng cáp**.
+4. Lần đầu, bật **Chế độ nhà phát triển** trên iPhone (**Cài đặt**, **Quyền riêng tư & Bảo mật**). iPhone khởi động lại; xác nhận bật rồi bấm thiết lập thêm lần nữa.
+5. Rút cáp, phản chiếu màn hình. Phần điều khiển tự nối.
+
+Trên hình: bấm, kéo, lăn chuột và gõ như trên iPhone. Chuột phải về Home, nút giữa mở đa nhiệm, nút hông quay lại. Thanh nhỏ trên hình cho biết chuột phím đang ở đâu, bấm vào thì mở menu.
+
+- App cần camera hoặc micro trên iPhone không chạy được lúc đang điều khiển.
+- Gõ tiếng Việt thì tắt bộ gõ trên máy tính và chọn bàn phím tiếng Việt trên iPhone.
+- Chế độ nhà phát triển làm iPhone kém an toàn hơn một chút. Không dùng điều khiển nữa thì tắt ở cùng chỗ đó.
+- iPhone vừa khởi động lại thì lần nối đầu có thể mất vài phút và cần internet.
+- Phần này dựa vào công cụ cho lập trình viên của Apple, nên một bản iOS mới có thể làm hỏng cho tới khi Brimcast cập nhật.
+- Bản Microsoft Store không có phần này.
+
 **Báo lỗi** lưu nhật ký vào thư mục Tải xuống, đã lọc tên máy, tên iPhone và địa chỉ mạng. App không tự gửi gì đi.
 
 ## Giới hạn
 
 - Netflix và các app phim có bản quyền ra màn đen, vì app đó chặn phản chiếu.
-- Không điều khiển được iPhone từ máy tính.
 - Độ phân giải chốt lúc iPhone kết nối, nên muốn đổi thì phải phản chiếu lại.
 - 4K là mức app xin; iPhone tự quyết gửi bao nhiêu. Số thực nhận hiện ngay trong app.
 - iPhone không thấy máy tính: tắt VPN ở cả hai bên, và tránh wifi khách.
@@ -41,6 +59,7 @@ App là Electron + React (`app/`). Phần nhận hình là [UxPlay](https://gith
 
 ```
 engine/build.sh                    # trên Linux (hoặc WSL): biên dịch chéo engine, ra dist-engine/
+control/build.sh                   # trên Linux, không bắt buộc: gói phần điều khiển iPhone, ra dist-control/
 cd app && npm ci && npm run dist   # trên Windows: đóng gói app, ra app/dist/
 ```
 

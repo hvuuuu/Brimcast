@@ -234,7 +234,10 @@ function ControlBox({ s, t }: { s: State; t: Text }) {
   return (
     <fieldset>
       <legend>{t.control}</legend>
-      {c.phone === null ? <small>{t.controlIntro}</small> : <Check on={on} set={(v) => set({ control: v })} label={t.controlOn} hint={c.error || busy ? undefined : now} />}
+      {c.phone === null ? <>
+        <small>{t.controlIntro}</small>
+        <ol className="guide">{t.controlGuide.map((x, i) => <li key={x}>{x}{i === 0 && <> <button type="button" className="plain" onClick={() => void api.openHelp('apple-devices')}>{t.getDevices}</button></>}</li>)}</ol>
+      </> : <Check on={on} set={(v) => set({ control: v })} label={t.controlOn} hint={c.error || busy ? undefined : now} />}
       {busy && <p className="step" role="status">{t.controlSteps[c.step]}</p>}
       {c.error && <p className="problem" role="alert">{t.controlErrors[c.error]}</p>}
       {c.phone !== null && c.error && on && s.phase === 'streaming' && <button type="button" onClick={() => void api.control('retry')}>{t.controlRetry}</button>}

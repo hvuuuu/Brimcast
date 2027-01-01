@@ -425,7 +425,7 @@ async function main(): Promise<void> {
     if (state.update.phase === 'available') return shell.openExternal(`${REPO}/releases/latest`)
     updater.check(true)
   })
-  ipcMain.handle('help', (_e, w: string) => shell.openExternal(w === 'issues' ? `${REPO}/issues/new?${new URLSearchParams({ title: `[${app.getVersion()}] `, body: `${NAME} ${app.getVersion()}, Windows ${release()}\n\n` })}` : REPO))
+  ipcMain.handle('help', (_e, w: string) => shell.openExternal(w === 'apple-devices' ? 'https://support.apple.com/118290' : w === 'issues' ? `${REPO}/issues/new?${new URLSearchParams({ title: `[${app.getVersion()}] `, body: `${NAME} ${app.getVersion()}, Windows ${release()}\n\n` })}` : REPO))
 
   await loadPage(win, 'index.html')
   if (state.settings.name === NAME) state.settings.name = `${NAME} (${hostname()})`.slice(0, 50)

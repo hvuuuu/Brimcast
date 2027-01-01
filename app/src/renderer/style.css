@@ -130,3 +130,5 @@ body.bar { overflow: hidden; }
 .barbox .tip button:hover { background: #2a3650; }
 .phone-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
 .phone-keys button { justify-content: center; padding: 7px 4px; background: rgb(241 244 250 / .08); }
+.guide { margin: 8px 0 12px; font-size: 13px; }
+.guide li { margin-bottom: 4px; }

@@ -135,7 +135,7 @@ export interface Api {
   dismiss(): Promise<void>
   /** lưu nhật ký đã lọc thông tin riêng vào thư mục Tải xuống; không gửi đi đâu */
   saveLog(): Promise<void>
-  openHelp(what: 'repo' | 'issues'): Promise<void>
+  openHelp(what: 'repo' | 'issues' | 'apple-devices'): Promise<void>
   /** kiểm tra, cài, hoặc mở trang tải, tuỳ đang ở bước nào */
   update(): Promise<void>
   /** thiết lập bằng cáp, hoặc thử nối lại */

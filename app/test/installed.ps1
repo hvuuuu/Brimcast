@@ -87,5 +87,8 @@ if ($oldExe -ne $exe) {
 if ((netsh advfirewall firewall show rule name="Brimcast" | Out-String) -notmatch 'Brimcast') { throw 'thieu luat tuong lua sau cap nhat' }
 if (Test-Path "$env:ProgramFiles\Brimcast\Brimcast.exe") { throw 'cap nhat vao nham thu muc' }
 Get-Process 'Brimcast' | Stop-Process -Force; Start-Sleep 3
+# ban cu khong co phan dieu khien, nen cap nhat xong phai co du va chay duoc
+& "$dir\resources\control\python\python.exe" -I -X utf8 "$dir\resources\control\helper.py" --selftest
+if ($LASTEXITCODE) { throw 'thieu phan dieu khien sau cap nhat' }
 Write-Host "Cap nhat trong app len ${new}: dat"
 exit 0
