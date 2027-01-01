@@ -9,7 +9,7 @@ import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
 import { Engine } from './engine'
 import type { EngineEvent } from './protocol'
-import { cleanOld, dataDir } from './migrate'
+import { cleanOld, dataDir, storeDir } from './migrate'
 import { buildReport, rotate } from './report'
 import { load, merge, save } from './settings'
 import { runInstaller, Updater } from './update'
@@ -24,17 +24,19 @@ const noWindow = !!shotDir && process.argv.includes('--no-window')
 if (shotDir) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
 // thư mục dữ liệu không dấu, để không phụ thuộc bảng mã của thư viện bên dưới
-app.setPath('userData', dataDir(app.getPath('appData'), shotDir ? '-test' : ''))
+// bản Microsoft Store: Store lo việc cập nhật, và Windows giữ dữ liệu riêng trong gói
+const store = !!process.windowsStore
+app.setPath('userData', (store ? storeDir : dataDir)(app.getPath('appData'), shotDir ? '-test' : ''))
 if (!app.requestSingleInstanceLock()) app.quit()
 else void app.whenReady().then(main)
 
 async function main(): Promise<void> {
   const data = app.getPath('userData')
   mkdirSync(data, { recursive: true })
-  if (app.isPackaged && process.env.LOCALAPPDATA) cleanOld(process.env.LOCALAPPDATA)
+  if (app.isPackaged && !store && process.env.LOCALAPPDATA) cleanOld(process.env.LOCALAPPDATA)
   const settingsFile = join(data, 'settings.json')
   const logFile = join(data, 'brimcast.log')
-  const header = (): string => `${NAME} ${app.getVersion()} ${new Date().toISOString()}`
+  const header = (): string => `${NAME} ${app.getVersion()}${store ? ' (Store)' : ''} ${new Date().toISOString()}`
   rotate(logFile, header())
   const log = (l: string): void => {
     try { if (statSync(logFile).size > 4e6) rotate(logFile, `${header()} (tiếp)`); appendFileSync(logFile, `${new Date().toISOString().slice(11, 23)} ${l}\n`) } catch { /* đĩa đầy: bỏ qua */ }
@@ -42,7 +44,7 @@ async function main(): Promise<void> {
 
   const state: State = {
     settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
-    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, logSaved: '', version: app.getVersion(),
+    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, logSaved: '', version: app.getVersion(), store,
     update: { phase: 'none', version: '', percent: 0 }
   }
   nativeTheme.themeSource = state.settings.theme      // CSS đọc qua prefers-color-scheme
@@ -285,6 +287,7 @@ async function main(): Promise<void> {
     } catch (e) { log(`không lưu được nhật ký: ${e}`); notice('log-failed') }
   })
   ipcMain.handle('update', () => {
+    if (store) return
     if (state.update.phase === 'ready') return updater.install()
     if (state.update.phase === 'available') return shell.openExternal(`${REPO}/releases/latest`)
     updater.check(true)
@@ -301,7 +304,7 @@ async function main(): Promise<void> {
   await start()
   if (shotDir && process.argv.includes('--update')) await tryUpdate(shotDir)
   else if (shotDir) await shots(shotDir)
-  else { setTimeout(() => updater.check(), 5000); setInterval(() => updater.check(), 6 * 3600_000) }
+  else if (!store) { setTimeout(() => updater.check(), 5000); setInterval(() => updater.check(), 6 * 3600_000) }
 
   /** Test trong CI: đợi tải xong, chụp, rồi bấm cập nhật như người dùng. */
   async function tryUpdate(dir: string): Promise<void> {
@@ -326,7 +329,7 @@ async function main(): Promise<void> {
     }
     mkdirSync(dir, { recursive: true })
     res.waiting = await until(() => state.phase === 'waiting', 60000)
-    res.monitors = state.monitors
+    res.monitors = state.monitors; res.store = store; res.updateButton = win ? await win.webContents.executeJavaScript("!!document.querySelector('footer .check')") : null
     await wait(800); await snap(win, 'app-waiting')
     await apply({ hud: true, preset: 'smooth', modes: { video: 'auto', game: 'fit', portrait: 'auto' }, lang: 'vi' })
     state.demo = 'video'; await start()

@@ -95,6 +95,34 @@ jobs:
             app/dist/*.blockmap
             app/dist/latest.yml
 
+  # gói Microsoft Store: chạy song song, không chặn việc phát hành trên GitHub
+  store:
+    needs: engine
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: dist-engine }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q pillow
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - name: Đóng gói
+        working-directory: app
+        run: |
+          npm ci
+          npm run dist:store
+      - name: Cài thử, chạy, kiểm tra bằng bộ test của Microsoft, gỡ
+        shell: pwsh
+        run: ./app/test/store.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-store, path: test-out, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: Brimcast-store, path: app/dist-store/*.appx }
+
   release:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     needs: [engine-test, windows]
