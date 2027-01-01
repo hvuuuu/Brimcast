@@ -8,6 +8,7 @@ import { dataDir, storeDir } from '../src/main/migrate'
 import { redact } from '../src/main/report'
 import { type EngineEvent, LineReader } from '../src/main/protocol'
 import { defaults, merge } from '../src/main/settings'
+import { rates, sizes, withSize } from '../src/shared/display'
 import { coverage, cropFor, SAMPLES } from '../src/shared/geometry'
 import { type Feed, Updater } from '../src/main/update'
 import type { Monitor, Stats } from '../src/shared/types'
@@ -137,4 +138,21 @@ describe('chuyển dữ liệu từ tên cũ', () => {
     expect(storeDir(box())).toMatch(/Brimcast-Store$/)
   })
   it('máy mới thì chỉ trả về đường dẫn', () => { const d = box(); expect(dataDir(d, '-test')).toBe(join(d, 'Brimcast-test')); expect(existsSync(join(d, 'Brimcast-test'))).toBe(false) })
+})
+
+describe('chọn cỡ màn và tần số quét', () => {
+  const m = { id: 'a', name: '', primary: true, x: 0, y: 0, w: 3840, h: 2160, hz: 144, modes: [[3840, 2160, 144], [3840, 2160, 60], [3840, 2160, 59], [2560, 1440, 120], [2560, 1440, 119], [2560, 1440, 60], [1680, 1050, 60], [1280, 720, 60]] as [number, number, number][] }
+  it('mỗi cỡ một dòng, cỡ lạ nằm riêng', () => {
+    const s = sizes(m, '')
+    expect(s.common.map((x) => x.name)).toEqual(['4K', '2K', 'HD']); expect(s.other.map((x) => x.w)).toEqual([1680])
+    expect(sizes(m, '1680x1050@60').other).toEqual([])
+  })
+  it('bỏ 59 và 119 khi đã có 60 và 120, trừ khi đang chọn', () => { expect(rates(m, 3840, 2160)).toEqual([144, 60]); expect(rates(m, 2560, 1440, 119)).toEqual([120, 119, 60]) })
+  it('đổi cỡ giữ tần số nếu được, không thì lấy cao nhất', () => { expect(withSize(m, '3840x2160@60', 2560, 1440)).toBe('2560x1440@60'); expect(withSize(m, '', 2560, 1440)).toBe('2560x1440@120'); expect(withSize(m, '', 1, 1)).toBe('') })
+})
+
+it('xin 120 fps thì khai cả tần số quét 120', () => {
+  const s = merge(defaults('vi'), { preset: 'custom', custom: { height: 1080, fps: 120, lowLatency: false } })
+  const a = sessionArgs(s, undefined).join(' '); expect(a).toContain('-s 1920x1080@120 -fps 120')
+  expect(sessionArgs(merge(s, { custom: { height: 1080, fps: 30 } }), undefined).join(' ')).toContain('@60 -fps 30')
 })

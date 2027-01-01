@@ -24,7 +24,7 @@ function Hud() {
     <div className="hudrow">
     {s.settings.hud && <div className="hudbox">
       <strong>{Math.round(x.shown)} fps</strong>
-      <span>{x.w} × {x.h}</span>
+      <span>{x.w} × {x.h}{s.settings.preset === 'custom' && s.settings.custom.fps > 60 && `, ${t.gotFps(Math.round(x.rx))}`}</span>
       <span>{t.modes[x.mode]}{x.codec !== 'hls' && `, ${x.mbps.toFixed(1)} Mb/s`}{x.dropped > 0 && `, ${t.lost.toLowerCase()} ${x.dropped}`}</span>
     </div>}
     {s.settings.keys && (s.settings.hud || s.hint) && <div className="hudbox hudkeys">

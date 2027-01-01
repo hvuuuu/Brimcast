@@ -35,7 +35,7 @@ export function qualityFor(s: Settings, m: Monitor | undefined): Quality {
 export function sessionArgs(s: Settings, m: Monitor | undefined): string[] {
   const q = qualityFor(s, m)
   const width = Math.round((q.height * 16) / 9)
-  const a = ['-n', cleanName(s.name), '-nh', '-s', `${width}x${q.height}@60`, '-fps', String(q.fps), '-FPSdata', '-nofreeze']
+  const a = ['-n', cleanName(s.name), '-nh', '-s', `${width}x${q.height}@${Math.max(60, q.fps)}`, '-fps', String(q.fps), '-FPSdata', '-nofreeze']
   // iPhone chỉ gửi trên 1080p bằng H.265
   if (q.height > 1080) a.push('-h265')
   if (q.lowLatency) a.push('-vsync', 'no')
