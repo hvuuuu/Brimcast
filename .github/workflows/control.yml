@@ -1,0 +1,33 @@
+name: control
+on:
+  push: { branches: ['claude/thu-dieu-khien'], paths: ['control/**', '.github/workflows/control.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: control/build.sh control.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: control, path: control.zip }
+
+  windows:
+    needs: package
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: control }
+      - name: Chạy gói như người dùng
+        shell: pwsh
+        run: |
+          Expand-Archive control.zip run
+          $d = "run/Brimcast Dieu khien"
+          & "$d/python/python.exe" -X utf8 "$d/app/brimcast_control.py" --selftest
+          if ($LASTEXITCODE) { exit 1 }
+          & "$d/python/python.exe" -X utf8 control/tests/app_check.py "$d"
+          if ($LASTEXITCODE) { exit 1 }

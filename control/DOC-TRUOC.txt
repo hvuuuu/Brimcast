@@ -1,0 +1,22 @@
+BRIMCAST ĐIỀU KHIỂN (BẢN THỬ)
+
+Cần: iPhone iOS 27 trở lên, cáp dữ liệu, Apple Devices từ Microsoft Store, Edge hoặc Chrome.
+
+1. Giải nén cả thư mục, mở "Brimcast Dieu khien.cmd".
+2. Cắm cáp, mở khoá iPhone, bấm Thiết lập bằng cáp. Làm theo hướng dẫn hiện ra.
+   Nếu cần bật Chế độ nhà phát triển thì iPhone khởi động lại, xong bấm lại nút đó.
+3. Rút cáp, bấm Kết nối qua wifi.
+
+Thao tác
+  Chuột trái: bấm, kéo để vuốt        Lăn chuột: cuộn
+  Chuột phải: Home                     Nút bên hông: Quay lại
+  Nút giữa: Đa nhiệm                   Ctrl+C, V, X, A, Z: như trên Windows
+
+Gõ tiếng Việt: tắt bộ gõ trên PC, dùng bàn phím Tiếng Việt (Telex) trên iPhone.
+App dùng camera hoặc micro không chạy được trong lúc điều khiển.
+
+Ngừng dùng thì nên tắt Chế độ nhà phát triển trên iPhone.
+Nhật ký: %LOCALAPPDATA%\BrimcastControl\log.txt (chỉ nằm trên máy).
+
+Phần mềm tự do theo giấy phép GPL-3.0. Dùng pymobiledevice3 (GPL-3.0).
+Mã nguồn: https://github.com/hvuuuu/Brimcast, thư mục control.

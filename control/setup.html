@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Brimcast Điều khiển (bản thử)</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6fa;--card:#fff;--ink:#131a26;--dim:#5a6577;--line:#dde3ec;--acc:#1f5fd6;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0e131c;--card:#171e2a;--ink:#e9eef7;--dim:#9aa6b8;--line:#2a3444;--acc:#6ea0ff;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 16px}section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+h2{font-size:15px;margin:0 0 4px}p{margin:0 0 12px;color:var(--dim)}
+button{font:inherit;padding:8px 14px;border-radius:7px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer;margin-right:6px}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}@media(prefers-color-scheme:dark){button.main{color:#0e131c}}
+button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#note{min-height:48px;white-space:pre-wrap}#note.bad{color:var(--bad)}small{color:var(--dim);overflow-wrap:anywhere}
+</style></head><body>
+<h1>Brimcast Điều khiển <small>bản thử</small></h1>
+<section><h2>1. Thiết lập bằng cáp</h2><p>Chỉ làm lần đầu. Cắm iPhone vào PC và mở khoá.</p><button id="setup">Thiết lập bằng cáp</button></section>
+<section><h2>2. Điều khiển</h2><p id="who">Chưa ghép iPhone nào.</p><button id="wifi" class="main">Kết nối qua wifi</button><button id="usb">Qua cáp</button></section>
+<section><div id="note" role="status"></div><button id="open" hidden>Mở lại cửa sổ</button><button id="stop" hidden>Ngắt</button></section>
+<small id="log"></small>
+<script>
+const T='__TOKEN__',$=(i)=>document.getElementById(i);
+const call=(p,m='POST')=>fetch(p,{method:m,headers:{'X-Token':T}}).then(r=>r.json()).then(show).catch(()=>{$('note').textContent='Ứng dụng đã tắt. Mở lại từ file khởi động.';$('note').className='bad'});
+function show(s){const busy=s.phase!=='idle';
+$('setup').disabled=busy;$('wifi').disabled=$('usb').disabled=busy||!s.wifiReady;
+$('open').hidden=s.phase!=='live';$('stop').hidden=!busy;
+$('who').textContent=s.wifiReady?s.phone+' đã ghép. Để cùng wifi với PC và mở khoá.':'Chưa ghép iPhone nào.';
+$('note').textContent=s.error||s.message+(s.phase==='live'?'\niPhone đang gửi '+s.fps+' hình/giây, cao nhất '+s.fpsPeak+'. Màn hình đứng yên thì số này thấp.':'');$('note').className=s.error?'bad':'';$('log').textContent='Nhật ký: '+s.log}
+$('setup').onclick=()=>call('/setup');$('wifi').onclick=()=>call('/connect/wifi');$('usb').onclick=()=>call('/connect/usb');$('stop').onclick=()=>call('/stop');$('open').onclick=()=>call('/open');
+call('/state','GET');setInterval(()=>call('/state','GET'),1000);
+</script></body></html>
