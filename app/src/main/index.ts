@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { hostname, release } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -242,13 +242,13 @@ async function main(): Promise<void> {
       case 'window':
         video = e
         if (e.visible && state.settings.fullscreen !== e.fullscreen) { state.settings.fullscreen = e.fullscreen; save(settingsFile, state.settings) }
-        push(); break
+        push(); raise(); break
       case 'key':
         if (e.key === 'stats' || e.key === 'keys' || e.key === 'control') press(e.key)
         else if (e.key === 'lower') { if (state.offer) { state.notice = null; void start() } }
         else { state.demo = null; void start() }      // đóng cửa sổ hình = ngắt kết nối
         break
-      case 'focus': state.control.focused = e.on; push(); break
+      case 'focus': state.control.focused = e.on; push(); raise(); break
       case 'error':
         if (e.code === 'lost') notice('lost')
         else if (e.code === 'display-mode') { state.settings.display = ''; save(settingsFile, state.settings); notice('display-mode') }
@@ -337,6 +337,16 @@ async function main(): Promise<void> {
     if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) bar.setBounds(b)
     if (!bar.isVisible()) { bar.showInactive(); bar.setAlwaysOnTop(true, 'screen-saver') }
   }
+  /** Hình để luôn nổi mà vừa được bấm vào thì nhảy lên trên cùng, che mất thanh nhỏ và số liệu */
+  function raise(): void {
+    if (noWindow) return
+    for (const w of [hud, bar]) if (w && !w.isDestroyed() && w.isVisible()) w.moveTop()
+  }
+  ipcMain.handle('bar-over', () => {
+    if (!bar?.isVisible()) return false
+    const p = screen.getCursorScreenPoint(), b = bar.getBounds()
+    return p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height
+  })
   ipcMain.on('bar-size', (e, w: number, h: number) => {
     if (e.sender !== bar?.webContents || !(w > 0 && w < 1000 && h > 0 && h < 1000)) return
     barBox = { w: Math.ceil(w), h: Math.ceil(h) }; placeBar(); bar.moveTop()
@@ -479,20 +489,28 @@ async function main(): Promise<void> {
       const keep = { ...state.control }, hudWas = state.settings.hud
       state.demo = null; state.settings.control = true
       Object.assign(state.control, { available: true, phone: 'test', phase: 'on', error: null, paused: false }); syncControl(); push(); await wait(1500)
-      const click = async (x: number, y: number): Promise<void> => {
+      const seen: unknown[] = []
+      // trả về tên cửa sổ nằm ngay dưới con trỏ, để biết bấm có trúng thanh nhỏ không
+      const click = (x: number, y: number): Promise<void> => new Promise((done, fail) => {
         const p = screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) })
-        execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-Command', `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e);'; [void][W.U]::SetCursorPos(${p.x},${p.y}); Start-Sleep -m 200; [W.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`], { timeout: 30000, stdio: 'ignore' })
-        await wait(500)
-      }
+        const ps = `$ErrorActionPreference='Stop'; Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p); [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h,uint f); [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);'; [void][W.U]::SetCursorPos(${p.x},${p.y}); Start-Sleep -m 300; $t=New-Object System.Text.StringBuilder 200; [void][W.U]::GetWindowText([W.U]::GetAncestor([W.U]::WindowFromPoint(${p.x + p.y * 2 ** 32}),2),$t,200); [W.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Start-Sleep -m 60; [W.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); $t.ToString()`
+        execFile(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-Command', ps], { timeout: 30000 }, (e, out, err) => {
+          seen.push({ at: [p.x, p.y], under: out.trim(), bar: bar?.getBounds() })
+          if (e) fail(new Error(`${e.message} ${err}`)); else setTimeout(done, 500)
+        })
+      })
+      const isOpen = (): Promise<unknown> => bar!.webContents.executeJavaScript("!!document.querySelector('.menu')")
       try {
         const before = state.control.focused, b = bar.getBounds()
         await click(b.x + b.width / 2, b.y + b.height / 2)
-        await snap(bar, 'bar-open')
+        const opened = await isOpen()
+        await snap(bar, 'bar-open'); await wait(1500)
+        const stays = await isOpen()      // con trỏ vẫn nằm trên đó thì không được tự đóng
         const at = await bar.webContents.executeJavaScript("(()=>{const r=document.querySelectorAll('.menu button')[2]?.getBoundingClientRect();return r?[r.x+r.width/2,r.y+r.height/2]:null})()") as [number, number] | null
         const o = bar.getBounds()
         if (at) await click(o.x + at[0], o.y + at[1])
-        res.bar = { shown: bar.isVisible(), before, opened: !!at, pressed: state.settings.hud !== hudWas, after: state.control.focused }
-      } catch (e) { res.bar = { error: String(e) } }
+        res.bar = { shown: bar.isVisible(), before, opened, stays, pressed: state.settings.hud !== hudWas, after: state.control.focused, seen }
+      } catch (e) { res.bar = { error: String(e), seen } }
       Object.assign(state.control, keep); await apply({ control: false, hud: hudWas })
     }
     state.demo = null; await start()

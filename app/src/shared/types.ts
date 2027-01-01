@@ -142,5 +142,7 @@ export interface Api {
   press(what: Press): Promise<void>
   /** thanh nhỏ trên hình báo cỡ của nó */
   barSize(w: number, h: number): void
+  /** Con trỏ có đang nằm trên thanh nhỏ không, hỏi thẳng Windows */
+  barOver(): Promise<boolean>
   onState(fn: (s: State) => void): () => void
 }

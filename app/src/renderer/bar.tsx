@@ -19,10 +19,12 @@ function Bar() {
   const c = s.control
   const live = c.phase === 'on' && !c.paused
   const label = c.phase === 'connecting' ? t.controlToast.connecting : c.phase !== 'on' ? t.controlToast.failed : !live ? t.controlToast.paused : c.focused ? t.controlToast.on : t.barFocus
+  // cửa sổ đổi cỡ dưới con trỏ đứng yên cũng có thể báo là chuột đã rời đi, nên hỏi lại trước khi đóng
+  const later = (): void => { clearTimeout(leave.current); leave.current = window.setTimeout(() => void window.brimcast.barOver().then((on) => on ? later() : setOpen(false)), 600) }
   const row = (what: Press, name: string, key?: string) => <button type="button" onClick={() => void window.brimcast.press(what)}><span>{name}</span>{key && <kbd>{key}</kbd>}</button>
   return (
     <div ref={box} className={`barbox${open ? ' open' : ''}${live ? ' to-phone' : ''}`}
-      onMouseEnter={() => clearTimeout(leave.current)} onMouseLeave={() => { leave.current = window.setTimeout(() => setOpen(false), 600) }}>
+      onMouseEnter={() => clearTimeout(leave.current)} onMouseLeave={later}>
       <button type="button" className="pill" aria-expanded={open} onClick={() => setOpen(!open)}><i />{label}</button>
       {open && <div className="menu">
         {row('control', c.phase === 'on' ? (live ? t.keyPause : t.keyResume) : t.controlRetry, 'F8')}

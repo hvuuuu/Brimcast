@@ -13,6 +13,7 @@ const api: Api = {
   control: (w) => ipcRenderer.invoke('control', w),
   press: (w) => ipcRenderer.invoke('press', w),
   barSize: (w, h) => ipcRenderer.send('bar-size', w, h),
+  barOver: () => ipcRenderer.invoke('bar-over'),
   onState: (fn) => {
     const h = (_e: unknown, s: State): void => fn(s)
     ipcRenderer.on('state', h)
