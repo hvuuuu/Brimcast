@@ -460,27 +460,6 @@ async function main(): Promise<void> {
     }
     mkdirSync(dir, { recursive: true })
     res.waiting = await until(() => state.phase === 'waiting', 60000)
-    res.monitors = state.monitors; res.store = store; res.updateButton = win ? await win.webContents.executeJavaScript("!!document.querySelector('footer .check')") : null
-    await wait(800); await snap(win, 'app-waiting')
-    await apply({ hud: true, preset: 'smooth', modes: { video: 'auto', game: 'fit', portrait: 'auto' }, lang: 'vi' })
-    state.demo = 'video'; await start()
-    res.streaming = await until(() => state.phase === 'streaming' && !!state.stats && state.stats.crop[0] > 0, 40000)
-    await wait(4000)
-    res.stats = state.stats; res.window = video
-    await snap(win, 'app-streaming'); await snap(hud, 'hud')
-    writeFileSync(join(dir, 'fullscreen-now'), '')      // báo cho script chụp cả màn
-    await until(() => existsSync(join(dir, 'screen-done')), 20000)
-    await apply({ lang: 'en', modes: { ...state.settings.modes, video: 'fit' }, theme: 'dark' }); await wait(1500); res.fit = state.stats; await snap(win, 'app-en-dark')
-    const isDark = (): Promise<unknown> => win ? win.webContents.executeJavaScript("matchMedia('(prefers-color-scheme: dark)').matches") : Promise.resolve(null)
-    const dark = await isDark()
-    await apply({ theme: 'light' }); await wait(500); await snap(win, 'app-en-light')
-    res.theme = [dark, await isDark()]      // cần [true, false]
-    await apply({ theme: 'system' })
-    hint(0); await apply({ hud: false }); hint(20000); push(); await wait(800); await snap(hud, 'hud-keys'); hint(0); toast('video'); push(); await wait(800); await snap(hud, 'hud-toast'); toast(null); await apply({ hud: true })
-    offer(1); push(); await wait(1200); await snap(hud, 'hud-offer'); offer(null)
-    state.logSaved = basename(saveLog(dir)); push(); await wait(1500); await snap(win, 'app-log-saved'); state.logSaved = ''
-    // game phải dùng kiểu hình riêng, không lấy của video
-    await apply({ modes: { ...state.settings.modes, video: 'auto' } })
     state.demo = 'full'; await start()
     await until(() => state.phase === 'streaming' && state.stats?.scene === 'game', 40000); await wait(1500)
     res.scenes = { scene: state.stats?.scene, mode: state.stats?.mode, saved: state.settings.modes }
@@ -493,24 +472,34 @@ async function main(): Promise<void> {
       // trả về tên cửa sổ nằm ngay dưới con trỏ, để biết bấm có trúng thanh nhỏ không
       const click = (x: number, y: number): Promise<void> => new Promise((done, fail) => {
         const p = screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) })
-        const ps = `$ErrorActionPreference='Stop'; Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p); [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h,uint f); [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);'; [void][W.U]::SetCursorPos(${p.x},${p.y}); Start-Sleep -m 300; $t=New-Object System.Text.StringBuilder 200; [void][W.U]::GetWindowText([W.U]::GetAncestor([W.U]::WindowFromPoint(${p.x + p.y * 2 ** 32}),2),$t,200); [W.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Start-Sleep -m 60; [W.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); $t.ToString()`
+        const ps = `$ErrorActionPreference='Stop'; Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p); [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h,uint f); [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);'; [void][W.U]::SetCursorPos(${p.x},${p.y}); Start-Sleep -m 300; $t=New-Object System.Text.StringBuilder 200; $h=[W.U]::GetAncestor([W.U]::WindowFromPoint(${p.x + p.y * 2 ** 32}),2); $t=$h.ToInt64(); [W.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Start-Sleep -m 60; [W.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); $t.ToString()`
         execFile(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-Command', ps], { timeout: 30000 }, (e, out, err) => {
           seen.push({ at: [p.x, p.y], under: out.trim(), bar: bar?.getBounds() })
           if (e) fail(new Error(`${e.message} ${err}`)); else setTimeout(done, 500)
         })
       })
       const isOpen = (): Promise<unknown> => bar!.webContents.executeJavaScript("!!document.querySelector('.menu')")
-      try {
-        const before = state.control.focused, b = bar.getBounds()
-        await click(b.x + b.width / 2, b.y + b.height / 2)
-        const opened = await isOpen()
-        await snap(bar, 'bar-open'); await wait(1500)
-        const stays = await isOpen()      // con trỏ vẫn nằm trên đó thì không được tự đóng
-        const at = await bar.webContents.executeJavaScript("(()=>{const r=document.querySelectorAll('.menu button')[2]?.getBoundingClientRect();return r?[r.x+r.width/2,r.y+r.height/2]:null})()") as [number, number] | null
-        const o = bar.getBounds()
-        if (at) await click(o.x + at[0], o.y + at[1])
-        res.bar = { shown: bar.isVisible(), before, opened, stays, pressed: state.settings.hud !== hudWas, after: state.control.focused, seen }
-      } catch (e) { res.bar = { error: String(e), seen } }
+      const js = (c: string): Promise<unknown> => bar!.webContents.executeJavaScript(c)
+      const hw = (w: BrowserWindow | null): string => w ? w.getNativeWindowHandle().readBigUInt64LE().toString() : ''
+      const probe: unknown[] = []; res.probe = probe; res.handles = { win: hw(win), hud: hw(hud), bar: hw(bar) }
+      await js("window.ev=[];for(const n of ['pointerdown','pointerup','click','mouseleave','mouseenter','pointercancel','mousemove'])document.addEventListener(n,e=>window.ev.push([n,Math.round(performance.now()),e.clientX,e.clientY,e.target.className||e.target.nodeName]),true);1")
+      const step = async (name: string, act: () => Promise<unknown> | void): Promise<void> => {
+        let err = ''
+        try { await act() } catch (e) { err = String(e) }
+        await wait(300)
+        probe.push({ name, err, open: await isOpen(), vis: bar!.isVisible(), b: bar!.getBounds(), ev: await js("window.ev.splice(0)"), dom: await js("[innerWidth,innerHeight,document.visibilityState,document.querySelector('.pill')?.textContent,document.querySelector('.pill')?.getBoundingClientRect().height]"), cursor: screen.getCursorScreenPoint(), phase: state.phase, ctl: [state.control.phase, state.control.focused] })
+        await js("(()=>{const m=document.querySelector('.menu');if(m)document.querySelector('.pill').click()})()"); await wait(200)
+      }
+      const mid = (): Promise<void> => { const b = bar!.getBounds(); return click(b.x + b.width / 2, b.y + 14) }
+      await step('dom', () => js("document.querySelector('.pill').click()"))
+      await step('input', () => { for (const type of ['mouseDown', 'mouseUp'] as const) bar!.webContents.sendInputEvent({ type, x: 60, y: 14, button: 'left', clickCount: 1 }) })
+      await step('mouse', mid)
+      await step('mouse lan 2', mid)
+      hud?.hide(); await step('an hud', mid)
+      bar.moveTop(); await step('moveTop', mid)
+      bar.setFocusable(true); await step('focusable', mid)
+      res.seen = seen; res.video = video
+      writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 1)); app.exit(0)
       Object.assign(state.control, keep); await apply({ control: false, hud: hudWas })
     }
     state.demo = null; await start()

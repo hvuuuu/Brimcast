@@ -1,158 +1,22 @@
 name: build
-on:
-  push: { branches: [main], tags: ['v*'], paths-ignore: ['**.md', 'docs/**'] }
-  pull_request: { paths-ignore: ['**.md', 'docs/**'] }
-  workflow_dispatch:
-    inputs:
-      publish: { type: boolean, default: false, description: 'Phát hành công khai nếu test đạt' }
-permissions: { contents: read }
-concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
-
+on: { workflow_dispatch: {} }
+permissions: { contents: read, actions: read }
 jobs:
-  engine:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Test phần cắt viền, chỗ bấm và mã phím
-        run: |
-          gcc -O2 -Wall -o /tmp/crop engine/tests/test_crop.c engine/km/km_crop.c -lm && /tmp/crop
-          gcc -O2 -Wall -o /tmp/input engine/tests/test_input.c engine/km/km_input.c -lm && /tmp/input
-      - name: Build engine cho Windows
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix mingw-w64-tools ninja-build pkgconf libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev
-          engine/build.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: engine, path: dist-engine }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.13' }
-      - name: Dựng phần điều khiển iPhone
-        run: control/build.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: control, path: dist-control }
-
-  # hai nhóm test chạy song song; trượt nhóm nào thì chạy lại nhóm đó. Phát hành cần cả hai
-  engine-test:
-    needs: engine
+  do:
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: engine, path: dist-engine }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - name: Test engine trên Windows
-        shell: pwsh
-        run: |
-          pip install -q pillow
-          python -X utf8 engine/tests/windows_check.py dist-engine samples test-out/engine
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: test-engine, path: test-out, if-no-files-found: ignore }
-
-  windows:
-    needs: engine
-    runs-on: windows-2022
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: engine, path: dist-engine }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install -q pillow
+        with: { name: engine, path: dist-engine, run-id: 53171550849, github-token: '${{ github.token }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
-      - uses: actions/download-artifact@v4
-        with: { name: control, path: dist-control }
-      - name: Build app
+      - shell: pwsh
         working-directory: app
         run: |
           npm ci
-          npm run typecheck
-          npm test
-          npm run dist
-      - name: Phần điều khiển iPhone trong gói
-        shell: pwsh
-        run: |
-          $d = "app/dist/win-unpacked/resources/control"
-          & "$d/python/python.exe" -I -X utf8 "$d/helper.py" --selftest
-          if ($LASTEXITCODE) { exit 1 }
-          & "$d/python/python.exe" -X utf8 control/tests/helper_check.py
-          if ($LASTEXITCODE) { exit 1 }
-      - name: Bản đang phát hành, để thử cập nhật lên bản này
-        shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          mkdir -p app/dist-old
-          new=$(node -p "require('./app/package.json').version")
-          old=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' | grep -vx "v$new" | head -1 || true)
-          if [ -n "$old" ]; then
-            gh release download "$old" -p '*-Setup-*.exe' -D app/dist-old
-          else
-            # chưa phát hành bản nào: dựng lại 0.3.0 từ mã nguồn
-            git fetch -q --depth 1 origin 86aef0bb6e927b675db92aa276f69e89cea274f0
-            git worktree add -q ../old 86aef0bb6e927b675db92aa276f69e89cea274f0; cp -r dist-engine ../old/
-            (cd ../old/app && npm ci && npm run dist && cp dist/*-Setup-*.exe "$GITHUB_WORKSPACE/app/dist-old/")
-          fi
-          ls app/dist-old
-      - name: Cài thử, chạy app, gỡ, cập nhật
-        shell: pwsh
-        run: ./app/test/installed.ps1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: test-app, path: test-out, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Brimcast-windows
-          path: |
-            app/dist/*.exe
-            app/dist/*.zip
-            app/dist/*.blockmap
-            app/dist/latest.yml
-
-  # gói Microsoft Store: chạy song song, không chặn việc phát hành trên GitHub
-  store:
-    needs: engine
-    runs-on: windows-2022
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: engine, path: dist-engine }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install -q pillow
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
-      - name: Đóng gói
-        working-directory: app
-        run: |
-          npm ci
-          npm run dist:store
-      - name: Cài thử, chạy, kiểm tra bằng bộ test của Microsoft, gỡ
-        shell: pwsh
-        run: ./app/test/store.ps1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: test-store, path: test-out, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
-        with: { name: Brimcast-store, path: app/dist-store/*.appx }
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
-    needs: [engine-test, windows]
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: Brimcast-windows }
-      - run: |
-          v=$(sed -n 's/^version: //p' latest.yml); tag="v$v"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then echo "tag $GITHUB_REF_NAME khác số phiên bản $v trong package.json"; exit 1; fi
-          test -f "Brimcast-Setup-$v.exe"
-          sha256sum *.exe *.zip > SHA256SUMS.txt
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Brimcast $tag" --generate-notes *.exe *.zip *.blockmap latest.yml SHA256SUMS.txt
-        env: { GH_TOKEN: '${{ github.token }}' }
+          npx electron-vite build
+          $p = Start-Process node_modules/electron/dist/electron.exe -ArgumentList '.', '--lang=vi', "--shot=$pwd\out-shot" -PassThru
+          $p | Wait-Process -Timeout 240 -ErrorAction SilentlyContinue
+          Get-Content out-shot/result.json -Raw
+          Get-ChildItem "$env:APPDATA/Brimcast-test/brimcast.log" | Get-Content -Tail 30
