@@ -481,16 +481,18 @@ async function main(): Promise<void> {
       Object.assign(state.control, { available: true, phone: 'test', phase: 'on', error: null, paused: false }); syncControl(); push(); await wait(1500)
       const click = async (x: number, y: number): Promise<void> => {
         const p = screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) })
-        execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e);'; [void][W.U]::SetCursorPos(${p.x},${p.y}); Start-Sleep -m 200; [W.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`])
+        execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-Command', `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e);'; [void][W.U]::SetCursorPos(${p.x},${p.y}); Start-Sleep -m 200; [W.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`], { timeout: 30000, stdio: 'ignore' })
         await wait(500)
       }
-      const before = state.control.focused, b = bar.getBounds()
-      await click(b.x + b.width / 2, b.y + b.height / 2)
-      await snap(bar, 'bar-open')
-      const at = await bar.webContents.executeJavaScript("(()=>{const r=document.querySelectorAll('.menu button')[2]?.getBoundingClientRect();return r?[r.x+r.width/2,r.y+r.height/2]:null})()") as [number, number] | null
-      const o = bar.getBounds()
-      if (at) await click(o.x + at[0], o.y + at[1])
-      res.bar = { shown: bar.isVisible(), before, opened: !!at, pressed: state.settings.hud !== hudWas, after: state.control.focused }
+      try {
+        const before = state.control.focused, b = bar.getBounds()
+        await click(b.x + b.width / 2, b.y + b.height / 2)
+        await snap(bar, 'bar-open')
+        const at = await bar.webContents.executeJavaScript("(()=>{const r=document.querySelectorAll('.menu button')[2]?.getBoundingClientRect();return r?[r.x+r.width/2,r.y+r.height/2]:null})()") as [number, number] | null
+        const o = bar.getBounds()
+        if (at) await click(o.x + at[0], o.y + at[1])
+        res.bar = { shown: bar.isVisible(), before, opened: !!at, pressed: state.settings.hud !== hudWas, after: state.control.focused }
+      } catch (e) { res.bar = { error: String(e) } }
       Object.assign(state.control, keep); await apply({ control: false, hud: hudWas })
     }
     state.demo = null; await start()
