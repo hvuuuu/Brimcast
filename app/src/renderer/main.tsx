@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Mode, Monitor, Preset, Sample, Scene, Settings, State, Theme } from '../shared/types'
 import { SCENE_OF } from '../shared/geometry'
+import { parseDisplay, rates, sizes, withSize, type Size } from '../shared/display'
 import { type Text, text } from './i18n'
 import { Stage } from './Stage'
 
@@ -145,7 +146,11 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
   const tier = Math.max(no4k ? 1 : 0, c.autoTier)
   const hint = (p: Preset): ReactNode =>
     p === 'auto' ? t.autoHint(tier === 0 ? 2160 : 1080, tier === 2 ? 30 : 60) : no4k && (p === 'sharp' || p === 'max') ? t.no4k : t.presetHint[p]
-  const modes = mon ? [...mon.modes].sort((a, b) => b[0] * b[1] - a[0] * a[1] || b[2] - a[2]) : []
+  const now = parseDisplay(c.display)
+  const size = now ?? mon
+  const list = mon ? sizes(mon, c.display) : { common: [], other: [] }
+  const option = (x: Size): ReactNode => <option key={`${x.w}x${x.h}`} value={`${x.w}x${x.h}`}>{`${x.w}x${x.h}${x.name && ` (${x.name})`}`}</option>
+  const resize = (v: string): void => { const [w, h] = v.split('x').map(Number); set({ display: mon && w && h ? withSize(mon, c.display, w, h) : '' }) }
   return (
     <>
       <fieldset>
@@ -177,13 +182,22 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         <select aria-label={t.screen} value={mon?.id ?? ''} onChange={(e) => set({ monitor: e.target.value })}>
           {s.monitors.map((m, i) => <option key={m.id} value={m.id}>{`${m.name || `${t.screen} ${i + 1}`}${m.primary ? ` (${t.primary})` : ''}`}</option>)}
         </select>
-        <label className="field">{t.output}
-          <select value={c.display} onChange={(e) => set({ display: e.target.value })}>
-            <option value="">{t.keep(mon ? `${mon.w} × ${mon.h}, ${mon.hz} Hz` : '–')}</option>
-            {modes.map(([w, h, z]) => <option key={`${w}x${h}@${z}`} value={`${w}x${h}@${z}`}>{`${w} × ${h}, ${z} Hz`}</option>)}
-          </select>
-          <small>{t.outputHint}</small>
-        </label>
+        <div className="pair">
+          <label>{t.resolution}
+            <select value={now ? `${now.w}x${now.h}` : ''} onChange={(e) => resize(e.target.value)}>
+              <option value="">{t.keep}</option>
+              {list.common.map(option)}
+              {list.other.length > 0 && <optgroup label={t.otherSizes}>{list.other.map(option)}</optgroup>}
+            </select>
+          </label>
+          <label>{t.refresh}
+            <select value={now?.hz ?? ''} disabled={!mon} onChange={(e) => size && set({ display: `${size.w}x${size.h}@${e.target.value}` })}>
+              {!now && <option value="">{t.keep}</option>}
+              {mon && size && rates(mon, size.w, size.h, now?.hz).map((z) => <option key={z} value={z}>{z} Hz</option>)}
+            </select>
+          </label>
+          <small>{mon && `${t.screenNow(`${mon.w}x${mon.h}, ${mon.hz} Hz`)} `}{t.outputHint}</small>
+        </div>
         <Check on={c.fullscreen} set={(v) => set({ fullscreen: v })} label={t.fullscreen} />
         <Check on={c.hud} set={(v) => set({ hud: v })} label={t.hud} />
         <Check on={c.keys} set={(v) => set({ keys: v })} label={t.showKeys} hint={t.showKeysHint} />

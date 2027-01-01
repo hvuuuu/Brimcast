@@ -1,6 +1,6 @@
 appId: io.github.hvuuuu.brimcast
 productName: Brimcast
-copyright: GPL-3.0-or-later
+copyright: Copyright © 2026 hvuuuu. GPL-3.0-or-later
 directories: { output: dist, buildResources: build }
 files: [out/**, package.json]
 electronLanguages: [vi, en-US]

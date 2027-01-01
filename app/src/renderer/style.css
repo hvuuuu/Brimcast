@@ -78,6 +78,8 @@ small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--soft);
 .radio:has(:disabled) { opacity: .55; cursor: default; }
 select, input:not([type]) { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--case); user-select: text; }
 .custom { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-left: 24px; }
+.pair { display: grid; gap: 8px; }
+.pair label { min-width: 0; }
 .custom .check { grid-column: 1 / -1; }
 .field { display: block; }
 aside details { display: grid; } aside details[open] summary { margin-bottom: 10px; } aside details > label { margin-top: 9px; }
