@@ -12,7 +12,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(import.meta.dirname, 'src/renderer/index.html'),
-          hud: resolve(import.meta.dirname, 'src/renderer/hud.html')
+          hud: resolve(import.meta.dirname, 'src/renderer/hud.html'),
+          bar: resolve(import.meta.dirname, 'src/renderer/bar.html')
         }
       }
     }

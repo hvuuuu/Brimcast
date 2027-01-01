@@ -1,10 +1,12 @@
+import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { hostname, release } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { NAME } from '../shared/brand'
-import { CONTROL_ERRORS, CONTROL_STEPS, type ControlError, type ControlStep, type Notice, type Sample, type Scene, type Settings, type State } from '../shared/types'
+import { CONTROL_ERRORS, CONTROL_STEPS, type ControlError, type ControlStep, type Mode, type Notice, type Press, PRESSES, type Sample, type Scene, type Settings, type State } from '../shared/types'
+import { barPlace, barShown } from '../shared/geometry'
 import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
 import { Control, type ControlEvent } from './control'
@@ -45,13 +47,14 @@ async function main(): Promise<void> {
 
   const state: State = {
     settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
-    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, control: { available: false, phase: 'idle', step: 'start', phone: null, error: null, paused: false, toast: false }, logSaved: '', version: app.getVersion(), store,
+    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, control: { available: false, phase: 'idle', step: 'start', phone: null, error: null, paused: false, focused: false, toast: false }, logSaved: '', version: app.getVersion(), store,
     update: { phase: 'none', version: '', percent: 0, canInstall: false }
   }
   nativeTheme.themeSource = state.settings.theme      // CSS đọc qua prefers-color-scheme
   const watch = new LoadWatch()
   let win: BrowserWindow | null = null
   let hud: BrowserWindow | null = null
+  let bar: BrowserWindow | null = null
   let video: Extract<EngineEvent, { ev: 'window' }> | null = null
   let crashes = 0
   let quitting = false
@@ -82,8 +85,8 @@ async function main(): Promise<void> {
 
   const monitor = () => state.monitors.find((m) => m.id === state.settings.monitor) ?? state.monitors.find((m) => m.primary) ?? state.monitors[0]
   const push = (): void => {
-    for (const w of [win, hud]) if (w && !w.isDestroyed()) w.webContents.send('state', state)
-    placeHud()
+    for (const w of [win, hud, bar]) if (w && !w.isDestroyed()) w.webContents.send('state', state)
+    placeHud(); placeBar()
   }
   const notice = (n: Notice | null): void => { state.notice = n; push() }
 
@@ -117,12 +120,12 @@ async function main(): Promise<void> {
     if (tier !== null) offerTimer = setTimeout(() => { offer(null); push() }, 30000)
   }
 
-  /** Nhắc phím tắt lúc hình vừa lên và mỗi khi bấm M, rồi tự ẩn cho khỏi vướng. Đang bật số liệu thì luôn hiện cạnh đó. */
+  /** Hướng dẫn phím hiện vài giây lúc hình vừa lên rồi tự ẩn. Người dùng tự bật (F1) thì giữ tới khi tắt: ms là Infinity. */
   let hintTimer: NodeJS.Timeout | undefined
   function hint(ms: number): void {
     clearTimeout(hintTimer)
     state.hint = ms > 0
-    if (ms > 0) hintTimer = setTimeout(() => { state.hint = false; push() }, ms)
+    if (ms > 0 && ms < Infinity) hintTimer = setTimeout(() => { state.hint = false; push() }, ms)
   }
 
   /** Báo kiểu hình vừa đổi, dù đổi bằng phím M hay trong app */
@@ -150,7 +153,8 @@ async function main(): Promise<void> {
       // chuyển qua lại giữa phản chiếu và YouTube, hay kết nối lại, chỉ mất vài giây
       else controlIdle ??= setTimeout(() => { controlIdle = undefined; control.send({ cmd: 'disconnect' }) }, 15000)
     }
-    const on = c.phase === 'on' && !c.paused && mirroring ? '1' : '0'
+    // 2: chuột phím ở Windows nhưng người này có dùng điều khiển, nên phím chữ không được đổi gì trong app
+    const on = c.phase === 'on' && !c.paused && mirroring ? '1' : barShown(state) ? '2' : '0'
     if (on !== sentControl) { sentControl = on; engine.send('control', on) }
   }
   function tellControl(): void {
@@ -185,7 +189,7 @@ async function main(): Promise<void> {
   function toggleControl(): void {
     const c = state.control
     if (!c.available || c.phase === 'setup') return
-    if (c.phase === 'on') { c.paused = !c.paused; hint(5000); tellControl(); syncControl(); push() }
+    if (c.phase === 'on') { c.paused = !c.paused; tellControl(); syncControl(); push() }
     else if (c.phone === null) { c.error = 'not-paired'; tellControl(); push() }
     else if (c.phase === 'connecting') { tellControl(); push() }
     else { c.error = null; if (state.settings.control) { syncControl(); push() } else void apply({ control: true }) }
@@ -233,27 +237,38 @@ async function main(): Promise<void> {
       case 'mode':
         if (state.stats) Object.assign(state.stats, { scene: e.scene, mode: e.mode })
         // khác với cài đặt nghĩa là vừa bấm M trên hình
-        if (state.settings.modes[e.scene] !== e.mode) { state.settings.modes[e.scene] = e.mode; save(settingsFile, state.settings); toast(e.scene); hint(5000) }
+        if (state.settings.modes[e.scene] !== e.mode) { state.settings.modes[e.scene] = e.mode; save(settingsFile, state.settings); toast(e.scene) }
         push(); break
       case 'window':
         video = e
         if (e.visible && state.settings.fullscreen !== e.fullscreen) { state.settings.fullscreen = e.fullscreen; save(settingsFile, state.settings) }
         push(); break
       case 'key':
-        if (e.key === 'stats') void apply({ hud: !state.settings.hud })
-        else if (e.key === 'keys') {      // đang hiện thì ẩn hẳn, đang ẩn thì hiện lại
-          const shown = state.settings.keys && (state.settings.hud || state.hint)
-          hint(shown ? 0 : 10000); void apply({ keys: !shown })
-        }
-        else if (e.key === 'control') toggleControl()
+        if (e.key === 'stats' || e.key === 'keys' || e.key === 'control') press(e.key)
         else if (e.key === 'lower') { if (state.offer) { state.notice = null; void start() } }
         else { state.demo = null; void start() }      // đóng cửa sổ hình = ngắt kết nối
         break
+      case 'focus': state.control.focused = e.on; push(); break
       case 'error':
         if (e.code === 'lost') notice('lost')
         else if (e.code === 'display-mode') { state.settings.display = ''; save(settingsFile, state.settings); notice('display-mode') }
         break
     }
+  }
+
+  /** Phím tắt và nút trên hình đi chung một đường, nên luôn làm cùng một việc. */
+  function press(what: Press): void {
+    const s = state.settings
+    if (what === 'control') toggleControl()
+    else if (what === 'stats') void apply({ hud: !s.hud })
+    else if (what === 'keys') { if (s.keys && state.hint) void apply({ keys: false }); else if (s.keys) { hint(Infinity); push() } else void apply({ keys: true }) }
+    else if (what === 'fullscreen') void apply({ fullscreen: !s.fullscreen })
+    else if (what === 'mode') {
+      const scene = state.stats?.scene
+      const next: Record<Mode, Mode> = { auto: 'fit', fit: 'fill', fill: 'stretch', stretch: 'auto' }
+      if (scene) void apply({ modes: { ...s.modes, [scene]: next[s.modes[scene]] } })
+    } else if (what === 'open') { if (win?.isMinimized()) win.restore(); win?.show(); win?.moveTop(); win?.focus() }
+    else if (state.control.phase === 'on') control.send({ cmd: 'action', name: what })
   }
 
   async function apply(patch: Partial<Settings>): Promise<void> {
@@ -265,6 +280,7 @@ async function main(): Promise<void> {
     nativeTheme.themeSource = next.theme
     save(settingsFile, next)
     if (next.control !== old.control) { state.control.error = null; syncControl() }
+    if (next.keys !== old.keys) hint(next.keys && state.phase === 'streaming' ? Infinity : 0)
     const now = state.stats?.scene
     if (now && next.modes[now] !== old.modes[now]) toast(now)
     const before = liveOptions(old)
@@ -301,11 +317,31 @@ async function main(): Promise<void> {
     if (!v?.visible || (!state.settings.hud && !state.offer && !(state.hint && state.settings.keys) && !state.toast && !state.control.toast) || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
     const r = { x: v.x, y: v.y, width: v.w, height: v.h }
     const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r
-    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: Math.round(dip.width) - 32, height: state.offer || dip.width < 1412 ? 420 : 125 }
+    const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: Math.round(dip.width) - 32, height: state.offer || dip.width < 1412 ? 420 : 165 }
     const c = hud.getBounds()
     if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) hud.setBounds(b)
     if (!hud.isVisible()) { hud.showInactive(); hud.setAlwaysOnTop(true, 'screen-saver') }
   }
+
+  /** Thanh nhỏ bấm được: cho biết chuột phím đang ở đâu, mở ra có đủ các nút. Không nhận tiêu điểm nên đang gõ vào iPhone vẫn gõ tiếp được. */
+  let barBox = { w: 190, h: 30 }
+  function placeBar(): void {
+    if (!bar || bar.isDestroyed() || noWindow) return
+    const v = video
+    if (!v?.visible || v.w < 300 || !barShown(state)) { if (bar.isVisible()) bar.hide(); return }
+    const r = { x: v.x, y: v.y, width: v.w, height: v.h }
+    const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r
+    const at = barPlace(state.stats, dip.width, dip.height, barBox.w)
+    const b = { x: Math.round(dip.x) + at.x, y: Math.round(dip.y) + at.y, width: barBox.w, height: barBox.h }
+    const c = bar.getBounds()
+    if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) bar.setBounds(b)
+    if (!bar.isVisible()) { bar.showInactive(); bar.setAlwaysOnTop(true, 'screen-saver') }
+  }
+  ipcMain.on('bar-size', (e, w: number, h: number) => {
+    if (e.sender !== bar?.webContents || !(w > 0 && w < 1000 && h > 0 && h < 1000)) return
+    barBox = { w: Math.ceil(w), h: Math.ceil(h) }; placeBar(); bar.moveTop()
+  })
+  ipcMain.handle('press', (_e, what: Press) => { if (PRESSES.includes(what)) press(what) })
 
   const prefs = { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false }
   const loadPage = (w: BrowserWindow, page: string): Promise<void> =>
@@ -314,6 +350,8 @@ async function main(): Promise<void> {
   hud = new BrowserWindow({ width: 960, height: 125, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: prefs })
   hud.setIgnoreMouseEvents(true)
   void loadPage(hud, 'hud.html')
+  bar = new BrowserWindow({ width: barBox.w, height: barBox.h, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: prefs })
+  void loadPage(bar, 'bar.html')
 
   const backdrop = (): string => (nativeTheme.shouldUseDarkColors ? '#141c2c' : '#e6eaf0')
   nativeTheme.on('updated', () => { if (win && !win.isDestroyed()) win.setBackgroundColor(backdrop()) })
@@ -322,7 +360,7 @@ async function main(): Promise<void> {
     backgroundColor: backdrop(), webPreferences: prefs
   })
   win.removeMenu()
-  for (const w of [win, hud]) {
+  for (const w of [win, hud, bar]) {
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     w.webContents.on('will-navigate', (ev) => ev.preventDefault())
   }
@@ -436,6 +474,25 @@ async function main(): Promise<void> {
     state.demo = 'full'; await start()
     await until(() => state.phase === 'streaming' && state.stats?.scene === 'game', 40000); await wait(1500)
     res.scenes = { scene: state.stats?.scene, mode: state.stats?.mode, saved: state.settings.modes }
+    // thanh nhỏ trên hình: bấm bằng chuột thật, phải có tác dụng mà cửa sổ hình vẫn giữ bàn phím
+    if (bar && !noWindow && process.platform === 'win32') {
+      const keep = { ...state.control }, hudWas = state.settings.hud
+      state.demo = null; state.settings.control = true
+      Object.assign(state.control, { available: true, phone: 'test', phase: 'on', error: null, paused: false }); syncControl(); push(); await wait(1500)
+      const click = async (x: number, y: number): Promise<void> => {
+        const p = screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) })
+        execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e);'; [void][W.U]::SetCursorPos(${p.x},${p.y}); Start-Sleep -m 200; [W.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`])
+        await wait(500)
+      }
+      const before = state.control.focused, b = bar.getBounds()
+      await click(b.x + b.width / 2, b.y + b.height / 2)
+      await snap(bar, 'bar-open')
+      const at = await bar.webContents.executeJavaScript("(()=>{const r=document.querySelectorAll('.menu button')[2]?.getBoundingClientRect();return r?[r.x+r.width/2,r.y+r.height/2]:null})()") as [number, number] | null
+      const o = bar.getBounds()
+      if (at) await click(o.x + at[0], o.y + at[1])
+      res.bar = { shown: bar.isVisible(), before, opened: !!at, pressed: state.settings.hud !== hudWas, after: state.control.focused }
+      Object.assign(state.control, keep); await apply({ control: false, hud: hudWas })
+    }
     state.demo = null; await start()
     res.waitingAgain = await until(() => state.phase === 'waiting', 30000)
     writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 2))

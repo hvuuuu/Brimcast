@@ -1,0 +1,39 @@
+import '@fontsource/be-vietnam-pro/500.css'
+import '@fontsource/be-vietnam-pro/600.css'
+import './style.css'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Press, State } from '../shared/types'
+import { text } from './i18n'
+
+/** Thanh nhỏ trên hình: luôn cho biết chuột phím đang ở đâu, bấm vào thì mở đủ các nút, không cần F8 trước. */
+function Bar() {
+  const [s, setS] = useState<State | null>(null)
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const leave = useRef(0)
+  useEffect(() => { void window.brimcast.get().then(setS); return window.brimcast.onState(setS) }, [])
+  useLayoutEffect(() => { const r = box.current?.getBoundingClientRect(); if (r) window.brimcast.barSize(r.width, r.height) })
+  if (!s) return null
+  const t = text[s.settings.lang]
+  const c = s.control
+  const live = c.phase === 'on' && !c.paused
+  const label = c.phase === 'connecting' ? t.controlToast.connecting : c.phase !== 'on' ? t.controlToast.failed : !live ? t.controlToast.paused : c.focused ? t.controlToast.on : t.barFocus
+  const row = (what: Press, name: string, key?: string) => <button type="button" onClick={() => void window.brimcast.press(what)}><span>{name}</span>{key && <kbd>{key}</kbd>}</button>
+  return (
+    <div ref={box} className={`barbox${open ? ' open' : ''}${live ? ' to-phone' : ''}`}
+      onMouseEnter={() => clearTimeout(leave.current)} onMouseLeave={() => { leave.current = window.setTimeout(() => setOpen(false), 600) }}>
+      <button type="button" className="pill" aria-expanded={open} onClick={() => setOpen(!open)}><i />{label}</button>
+      {open && <div className="menu">
+        {row('control', c.phase === 'on' ? (live ? t.keyPause : t.keyResume) : t.controlRetry, 'F8')}
+        {s.stats && row('mode', `${t.keyMode}: ${t.modes[s.stats.mode]}`, 'F3')}
+        {row('stats', s.settings.hud ? t.hideStats : t.showStats, 'F2')}
+        {row('keys', s.settings.keys && s.hint ? t.hideKeys : t.showHelp, 'F1')}
+        {row('fullscreen', s.settings.fullscreen ? t.leaveFull : t.fullscreen, 'F11')}
+        {c.phase === 'on' && <div className="phone-keys">{row('back', t.keyBack)}{row('home', t.keyHome)}{row('recents', t.keyRecents)}</div>}
+        {row('open', t.barOpen)}
+      </div>}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(<Bar />)

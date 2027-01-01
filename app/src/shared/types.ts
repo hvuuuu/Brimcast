@@ -106,6 +106,8 @@ export interface ControlState {
   error: ControlError | null
   /** đã nối nhưng đang để chuột phím lại cho Windows (F8) */
   paused: boolean
+  /** cửa sổ hình đang được chọn, tức là gõ phím sẽ tới iPhone */
+  focused: boolean
   /** báo ngắn trên hình khi vừa đổi trạng thái */
   toast: boolean
 }
@@ -120,6 +122,9 @@ export interface Update {
 
 export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash' | 'log-failed'
 
+export const PRESSES = ['control', 'mode', 'stats', 'keys', 'fullscreen', 'home', 'recents', 'back', 'open'] as const
+export type Press = (typeof PRESSES)[number]
+
 export interface Api {
   get(): Promise<State>
   set(patch: Partial<Settings>): Promise<void>
@@ -133,5 +138,9 @@ export interface Api {
   update(): Promise<void>
   /** thiết lập bằng cáp, hoặc thử nối lại */
   control(what: 'setup' | 'retry'): Promise<void>
+  /** nút trên hình; làm đúng việc của phím tắt tương ứng */
+  press(what: Press): Promise<void>
+  /** thanh nhỏ trên hình báo cỡ của nó */
+  barSize(w: number, h: number): void
   onState(fn: (s: State) => void): () => void
 }

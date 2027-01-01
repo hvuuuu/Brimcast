@@ -238,6 +238,7 @@ function ControlBox({ s, t }: { s: State; t: Text }) {
       {busy && <p className="step" role="status">{t.controlSteps[c.step]}</p>}
       {c.error && <p className="problem" role="alert">{t.controlErrors[c.error]}</p>}
       {c.phone !== null && c.error && on && s.phase === 'streaming' && <button type="button" onClick={() => void api.control('retry')}>{t.controlRetry}</button>}
+      {c.phase === 'on' && <button type="button" onClick={() => void api.press('control')}>{c.paused ? t.keyResume : t.keyPause}</button>}
       {c.phone !== null && on && !c.error && <small>{t.controlNote}</small>}
       {setup}
     </fieldset>

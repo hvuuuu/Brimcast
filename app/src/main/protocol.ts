@@ -17,6 +17,7 @@ export type EngineEvent =
   | { ev: 'wheel'; dx: number; dy: number; x: number; y: number; w: number; h: number }
   | { ev: 'keys'; usages: number[] }
   | { ev: 'action'; name: 'home' | 'back' | 'recents' }
+  | { ev: 'focus'; on: boolean }
   | { ev: 'report'; data: Record<string, number> }
   | { ev: 'error'; code: string; detail: string }
   | { ev: 'demo-done'; frames: number }

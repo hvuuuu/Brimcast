@@ -31,6 +31,8 @@ static ITaskbarList2 *taskbar;
 static POINT last_mouse;
 static bool cursor_hidden;
 static bool control;                     /* chuột và phím đi tới iPhone */
+static bool plain_keys = true;           /* nhận cả phím chữ M, F, S, H, R, Esc và bấm đúp. Ai dùng điều khiển thì tắt:
+                                            cùng một phím lúc thì gõ vào iPhone, lúc thì đổi app, rất dễ nhầm */
 
 typedef struct { char cmd[32]; char arg[256]; } msg_t;
 
@@ -225,6 +227,8 @@ static void release_all(void) {
     for (int i = 0; i < 256; i++) { any |= held[i]; held[i] = false; }
     if (any) send_keys();
 }
+/* phím của Brimcast, như nhau dù chuột phím đang ở iPhone hay Windows */
+static bool own_key(WPARAM k) { return k == VK_F1 || k == VK_F2 || k == VK_F3 || k == VK_F5 || k == VK_F8 || k == VK_F11; }
 static void action(const char *name) { km_emit("{\"ev\":\"action\",\"name\":\"%s\"}", name); }
 static void key(LPARAM lp, bool down) {
     uint8_t k = km_hid_key((unsigned) (lp >> 16) & 0xFF, lp & (1 << 24));
@@ -264,7 +268,7 @@ static bool control_msg(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *r) {
     case WM_MOUSEWHEEL: wheel(h, wp, lp, false); return true;
     case WM_MOUSEHWHEEL: wheel(h, wp, lp, true); return true;
     case WM_KEYDOWN: case WM_SYSKEYDOWN:
-        if (wp == VK_F8 || wp == VK_F11 || (msg == WM_SYSKEYDOWN && wp == VK_F4)) return false;
+        if (own_key(wp) || (msg == WM_SYSKEYDOWN && wp == VK_F4)) return false;
         key(lp, true); return true;
     case WM_KEYUP: case WM_SYSKEYUP: key(lp, false); return true;
     case WM_SYSCHAR: return true;                       /* không kêu bíp khi bấm Alt + chữ */
@@ -282,7 +286,7 @@ static void handle(const msg_t *m) {
     }
     else if (!strcmp(m->cmd, "fullscreen")) set_fullscreen(m->arg[0] == '1');
     else if (!strcmp(m->cmd, "ontop")) { ontop = m->arg[0] == '1'; place(); }
-    else if (!strcmp(m->cmd, "control")) { if (control && m->arg[0] != '1') release_all(); control = m->arg[0] == '1'; cursor_hidden = false; }
+    else if (!strcmp(m->cmd, "control")) { if (control && m->arg[0] != '1') release_all(); control = m->arg[0] == '1'; plain_keys = m->arg[0] == '0'; cursor_hidden = false; }   /* 0: không dùng, 1: đang ở iPhone, 2: tạm về Windows */
     else km_error("bad-command", m->cmd);
 }
 
@@ -303,17 +307,20 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_DESTROY: PostQuitMessage(0); return 0;
     case WM_CLOSE: km_emit("{\"ev\":\"key\",\"key\":\"close\"}"); return 0;    /* app sẽ ngắt kết nối */
     case WM_KEYDOWN:
+        if (lp & (1 << 30)) return 0;                    /* giữ phím không bật tắt liên tục */
+        if (!plain_keys && !own_key(wp)) return 0;
         switch (wp) {
         case 'F': case VK_F11: set_fullscreen(!fullscreen); return 0;
         case VK_ESCAPE: set_fullscreen(false); return 0;
-        case VK_F8: if (!(lp & (1 << 30))) km_emit("{\"ev\":\"key\",\"key\":\"control\"}"); return 0;
-        case 'M': km_cycle_mode(); return 0;
-        case 'R': km_emit("{\"ev\":\"key\",\"key\":\"lower\"}"); return 0;    /* app chỉ nhận khi đang mời hạ mức */
-        case 'H': km_emit("{\"ev\":\"key\",\"key\":\"keys\"}"); return 0;
-        case 'S': km_emit("{\"ev\":\"key\",\"key\":\"stats\"}"); return 0;
+        case VK_F8: km_emit("{\"ev\":\"key\",\"key\":\"control\"}"); return 0;
+        case 'M': case VK_F3: km_cycle_mode(); return 0;
+        case 'R': case VK_F5: km_emit("{\"ev\":\"key\",\"key\":\"lower\"}"); return 0;    /* app chỉ nhận khi đang mời hạ mức */
+        case 'H': case VK_F1: km_emit("{\"ev\":\"key\",\"key\":\"keys\"}"); return 0;
+        case 'S': case VK_F2: km_emit("{\"ev\":\"key\",\"key\":\"stats\"}"); return 0;
         }
         break;
-    case WM_LBUTTONDBLCLK: set_fullscreen(!fullscreen); return 0;
+    case WM_LBUTTONDBLCLK: if (plain_keys) set_fullscreen(!fullscreen); return 0;
+    case WM_SETFOCUS: case WM_KILLFOCUS: km_emit("{\"ev\":\"focus\",\"on\":%s}", msg == WM_SETFOCUS ? "true" : "false"); break;
     case WM_MOUSEMOVE: {
         POINT p = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
         if (p.x != last_mouse.x || p.y != last_mouse.y) { last_mouse = p; cursor_hidden = false; SetTimer(h, TIMER_CURSOR, 2000, NULL); }

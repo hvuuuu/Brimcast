@@ -10,7 +10,7 @@ import { redact } from '../src/main/report'
 import { type EngineEvent, LineReader } from '../src/main/protocol'
 import { defaults, merge } from '../src/main/settings'
 import { rates, sizeLabel, sizes, withSize } from '../src/shared/display'
-import { coverage, cropFor, SAMPLES } from '../src/shared/geometry'
+import { barPlace, coverage, cropFor, SAMPLES } from '../src/shared/geometry'
 import { type Feed, Updater } from '../src/main/update'
 import type { Monitor, Stats } from '../src/shared/types'
 
@@ -92,6 +92,12 @@ describe('hình minh hoạ khớp với engine', () => {
   it('phim màn rộng giữ đúng tỉ lệ', () => { expect(cropFor('auto', 2868, 1320, SAMPLES.film.bars, da)).toEqual({ crop: SAMPLES.film.bars, stretch: false }) })
   it('video hơi lệch 16:9 vẫn kín', () => { const c = cropFor('auto', 3840, 1768, [280, 0, 280, 0], da); expect(coverage(c.stretch, 3840, 1768, c.crop, [280, 0, 280, 0], da)).toBeCloseTo(1) })
   it('cầm dọc không bị Phủ kín cắt', () => { expect(cropFor('fill', 1320, 2868, [0, 0, 0, 0], da).crop).toEqual([0, 0, 0, 0]) })
+})
+
+it('thanh nhỏ nằm trong viền đen khi cầm dọc, giữa mép trên khi hình kín màn', () => {
+  expect(barPlace(st({ w: 1320, h: 2868 }), 1920, 1080, 190)).toEqual({ x: 1714, y: 16 })
+  expect(barPlace(st({ w: 2868, h: 1320, stretch: true }), 1920, 1080, 190)).toEqual({ x: 865, y: 0 })
+  expect(barPlace(null, 1000, 600, 200)).toEqual({ x: 400, y: 0 })
 })
 
 describe('cập nhật', () => {

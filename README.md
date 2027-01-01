@@ -63,12 +63,12 @@ These work while the picture window is active.
 
 | Key | Action |
 | --- | --- |
-| `F` | Toggle full screen |
-| `M` | Change the picture mode for what's showing |
-| `S` | Show or hide stats |
-| `H` | Show or hide the shortcut keys on the picture |
-| `R` | Reconnect at a lower quality, when Brimcast offers it |
-| `Esc` | Leave full screen |
+| `F1` | Show or hide the shortcut keys on the picture |
+| `F2` | Show or hide stats |
+| `F3` | Change the picture mode for what's showing |
+| `F5` | Reconnect at a lower quality, when Brimcast offers it |
+| `F8` | Switch mouse and keyboard between the iPhone and Windows, when control is set up |
+| `F11` | Toggle full screen |
 
 ## Troubleshooting
 

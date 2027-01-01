@@ -1,4 +1,4 @@
-import type { Mode, Sample, Scene } from './types'
+import type { Mode, Sample, Scene, State } from './types'
 
 export interface Rect { x: number; y: number; w: number; h: number }
 type Crop = [l: number, t: number, r: number, b: number]
@@ -49,6 +49,15 @@ export function place(stretch: boolean, w: number, h: number, crop: Crop, da: nu
   const sx = W / vw
   const sy = H / vh
   return { x: (1 - W) / 2 - l * sx, y: (1 - H) / 2 - t * sy, w: w * sx, h: h * sy }
+}
+
+/** Đang dùng điều khiển thì có thanh nhỏ trên hình */
+export const barShown = (s: State): boolean => s.phase === 'streaming' && !s.demo && s.control.available && s.settings.control && s.control.phone !== null
+
+/** Thanh nhỏ nằm trong viền đen bên phải nếu đủ chỗ, không thì giữa mép trên. Kết quả theo cỡ cửa sổ hình. */
+export function barPlace(s: State['stats'], W: number, H: number, w: number): { x: number; y: number } {
+  const side = s?.w && s.h ? W * place(s.stretch, s.w, s.h, s.crop, W / H).x : 0
+  return side >= 230 ? { x: Math.round(W - w - 16), y: 16 } : { x: Math.round((W - w) / 2), y: 0 }
 }
 
 /** Phần màn hình có hình, 0..1 */

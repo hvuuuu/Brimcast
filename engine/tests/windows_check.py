@@ -173,6 +173,12 @@ if not WINE:
     n = len(r.ev); press(0x1E, False); mouse(2); r.send("control 0"); got = [e.get("t", e.get("usages")) for e in since(r, n, "keys", "touch")]; check(got == [[4], "down", "up", []], f"tat giua chung thi nha het: {got}"); mouse(4); press(0x1E, True)
     r.send("control 1"); time.sleep(.3); n = len(r.ev); press(0x42); press(0x57); time.sleep(1); got = [e["key"] for e in since(r, n, "key")]; check(got == ["control"] and not r.last("window")["fullscreen"], f"F8, F11 van cua Brimcast: {got}")
     press(0x57); time.sleep(1); check(r.last("window")["fullscreen"], "F11 bat lai toan man hinh")
+    for st, name in (("1", "iPhone"), ("2", "Windows")):     # phím của app phải làm cùng một việc ở cả hai chế độ
+        r.send(f"control {st}"); time.sleep(.3); n = len(r.ev)
+        for k in (0x3B, 0x3C, 0x3F, 0x42, 0x3D): press(k)
+        got = [e.get("key", e["ev"]) for e in since(r, n, "key", "mode", "keys", "touch")]; check(got == ["keys", "stats", "lower", "control", "mode"], f"F1 F2 F5 F8 F3 khi chuot phim o {name}: {got}")
+    n = len(r.ev); [press(k) for k in (0x1F, 0x23, 0x32, 0x21, 0x13, 0x01)]; mouse(2); mouse(4); mouse(2); mouse(4); got = [e["ev"] for e in since(r, n, "key", "mode", "keys", "touch", "window")]; check(not got, f"chuot phim o Windows: phim chu, Esc, bam dup khong doi gi: {got}")
+    r.send("mode auto")
 # app chết đột ngột: engine phải tự thoát theo
 r.p.stdin.close()
 try: check(r.p.wait(8) == 0, "tu thoat khi app dong")
