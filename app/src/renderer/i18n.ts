@@ -15,7 +15,7 @@ const vi = {
   autoHint: (h: number, f: number) => `Đang xin ${h === 2160 ? '4K' : `${h}p`}, ${f} fps. Không theo kịp thì lần sau tự hạ`,
   no4k: 'Màn này không tới 4K',
   resolution: 'Độ phân giải', fps: 'Khung hình', lowLatency: 'Giảm trễ', lowLatencyHint: 'Hiện khung ngay khi nhận, tiếng có thể lệch chút',
-  screen: 'Màn hình', refresh: 'Tần số quét', otherSizes: 'Cỡ khác', keep: 'Giữ nguyên', screenNow: (m: string) => `Màn đang ở ${m}.`, primary: 'chính',
+  screen: 'Màn hình', refresh: 'Tần số quét', otherSizes: 'Cỡ khác', keep: (m: string) => `Giữ nguyên (${m})`, primary: 'chính',
   outputHint: 'Chỉ đổi trong lúc chiếu toàn màn hình, xong tự trả lại',
   fullscreen: 'Toàn màn hình', onTop: 'Luôn nằm trên cùng', hud: 'Hiện số liệu trên hình', youtube: 'Nhận thẳng video YouTube',
   youtubeHint: 'Bấm nút AirPlay trong app YouTube để laptop tự tải video',
@@ -52,7 +52,8 @@ const vi = {
   source: 'Mã nguồn', report: 'Báo lỗi',
   check: 'Kiểm tra bản mới', checking: 'Đang kiểm tra', latest: 'Đang dùng bản mới nhất', checkFailed: 'Không kiểm tra được, thử lại',
   downloading: (v: string, p: number) => `Đang tải bản ${v}: ${p}%`,
-  updateReady: (v: string) => `Đã tải xong bản ${v}. Khi bấm Cập nhật, app đóng lại rồi tự mở bản mới. Windows hỏi quyền thì chọn Có.`,
+  updateHow: 'Bấm Cập nhật thì app đóng lại rồi tự mở bản mới. Windows hỏi quyền thì chọn Có.', updateLive: 'Bấm Cập nhật thì app tải và cài ngay, hình đang chiếu sẽ tắt. Windows hỏi quyền thì chọn Có.',
+  autoUpdate: 'Tự cập nhật', autoUpdateHint: 'Có bản mới thì tự cài lúc không chiếu. Windows vẫn hỏi quyền, chỉ cần chọn Có',
   updateNow: 'Cập nhật', updating: 'Đang cập nhật',
   updateFound: (v: string) => `Đã có bản ${v}.`, download: 'Mở trang tải'
 }
@@ -72,7 +73,7 @@ const en: typeof vi = {
   autoHint: (h, f) => `Asking for ${h === 2160 ? '4K' : `${h}p`}, ${f} fps. Steps down next time if it can’t keep up`,
   no4k: 'This screen doesn’t reach 4K',
   resolution: 'Resolution', fps: 'Frame rate', lowLatency: 'Low delay', lowLatencyHint: 'Shows frames as they arrive; sound may drift slightly',
-  screen: 'Screen', refresh: 'Refresh rate', otherSizes: 'Other sizes', keep: 'Leave as is', screenNow: (m) => `Now at ${m}.`, primary: 'main',
+  screen: 'Screen', refresh: 'Refresh rate', otherSizes: 'Other sizes', keep: (m) => `Leave as is (${m})`, primary: 'main',
   outputHint: 'Changes only while showing full screen, then goes back',
   fullscreen: 'Full screen', onTop: 'Always on top', hud: 'Show stats over the picture', youtube: 'Receive YouTube videos directly',
   youtubeHint: 'Tap AirPlay in the YouTube app and this PC loads the video itself',
@@ -109,7 +110,8 @@ const en: typeof vi = {
   source: 'Source code', report: 'Report a problem',
   check: 'Check for updates', checking: 'Checking', latest: 'You have the latest version', checkFailed: 'Couldn’t check, try again',
   downloading: (v, p) => `Downloading ${v}: ${p}%`,
-  updateReady: (v) => `Version ${v} is downloaded. Choosing Update closes the app and opens the new version. If Windows asks for permission, choose Yes.`,
+  updateHow: 'Choosing Update closes the app and opens the new version. If Windows asks for permission, choose Yes.', updateLive: 'Choosing Update downloads and installs it now, which stops the picture. If Windows asks for permission, choose Yes.',
+  autoUpdate: 'Update automatically', autoUpdateHint: 'Installs new versions while nothing is being mirrored. Windows still asks for permission, just choose Yes',
   updateNow: 'Update', updating: 'Updating',
   updateFound: (v) => `Version ${v} is available.`, download: 'Open download page'
 }
