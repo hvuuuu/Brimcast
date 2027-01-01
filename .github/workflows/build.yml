@@ -15,8 +15,9 @@ jobs:
         working-directory: app
         run: |
           npm ci
+          npx electron --version
           npx electron-vite build
-          $p = Start-Process node_modules/electron/dist/electron.exe -ArgumentList '.', '--lang=vi', "--shot=$pwd\out-shot" -PassThru
+          $p = Start-Process "$pwd\node_modules\electron\dist\electron.exe" -ArgumentList '.', '--lang=vi', "--shot=$pwd\out-shot" -PassThru
           $p | Wait-Process -Timeout 240 -ErrorAction SilentlyContinue
           Get-Content out-shot/result.json -Raw
           Get-ChildItem "$env:APPDATA/Brimcast-test/brimcast.log" | Get-Content -Tail 30
