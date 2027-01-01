@@ -80,6 +80,7 @@ class Hands:
     Khi wifi chậm, các điểm giữa đường vuốt được gộp lại cho khỏi dồn trễ; điểm đặt tay và nhấc tay luôn được giữ.
     """
 
+    HOME_GAP = 0.12  # khoảng nghỉ giữa hai lần bấm Home để iOS hiểu là bấm đúp
     WHEEL_HOLD = 0.14  # giữ yên trước khi nhấc để trang không trôi tiếp
 
     def __init__(self, send, rotation) -> None:
@@ -110,7 +111,10 @@ class Hands:
             while self.queue:
                 path, body, _ = self.queue.pop(0)
                 self.sending = True
-                await self.send(path, body)
+                if path == "/wait":
+                    await asyncio.sleep(body["seconds"])
+                else:
+                    await self.send(path, body)
                 self.sending = False
 
     def contact(self, kind: str, x: float, y: float, move: bool = False) -> None:
@@ -207,16 +211,21 @@ class Hands:
         if name == "home":
             self.end_wheel()
             self.put("/button", {"name": "home", "state": "press"})
-        elif name in ("back", "recents"):
+        elif name == "recents":
+            # iOS không nhận cú vuốt giả từ mép dưới là cử chỉ hệ thống, nên bấm đúp Home
+            self.end_wheel()
+            self.put("/button", {"name": "home", "state": "press"})
+            self.put("/wait", {"seconds": self.HOME_GAP})
+            self.put("/button", {"name": "home", "state": "press"})
+        elif name == "back":
             self.end_wheel()
             turn = self.rotation() % 360
             if turn in (90, 270):
                 self.sideways = turn
             self.turn = turn
-            line = ((0.002, 0.5), (0.7, 0.5), 0.18, 0) if name == "back" else ((0.5, 0.998), (0.5, 0.55), 0.26, 0.45)
-            self.gesture = asyncio.create_task(self.drag(*line))
+            self.gesture = asyncio.create_task(self.drag((0.002, 0.5), (0.7, 0.5), 0.18))
 
-    async def drag(self, start, end, seconds: float, hold: float) -> None:
+    async def drag(self, start, end, seconds: float) -> None:
         steps = max(4, round(seconds / 0.016))
         x = y = 0.0
         try:
@@ -224,7 +233,6 @@ class Hands:
                 x, y = (FULL * (a + (b - a) * i / steps) for a, b in zip(start, end))
                 self.contact("contact", x, y, i > 0)
                 await asyncio.sleep(0.016)
-            await asyncio.sleep(hold)
         finally:
             self.contact("release", x, y)
 

@@ -109,12 +109,13 @@ async def gestures() -> None:
     got = await take(0.5)
     check("quay lại: vuốt từ mép trái", near(got[0], 0.002, 0.5) and near(got[-1], 0.7, 0.5) and balanced(got), got)
     hands.handle({"cmd": "action", "name": "recents"})
-    got = await take(1.1)
-    check("đa nhiệm: vuốt từ mép dưới", near(got[0], 0.5, 0.998) and near(got[-1], 0.5, 0.55) and balanced(got), got)
+    home = {"name": "home", "state": "press"}
+    first = await take(0.06)
+    check("đa nhiệm: bấm đúp Home, có nghỉ ở giữa", first == [home] and await take(0.3) == [home], first)
     angle[0] = 270
-    hands.handle({"cmd": "action", "name": "recents"})
-    got = await take(1.1)
-    check("đa nhiệm khi cầm ngang: từ mép dưới của hình", near(got[0], 0.002, 0.5) and balanced(got), got)
+    hands.handle({"cmd": "action", "name": "back"})
+    got = await take(0.5)
+    check("quay lại khi cầm ngang: từ mép trái của hình", near(got[0], 0.5, 0.002) and balanced(got), got)
     angle[0] = 0
 
     hands.handle({"cmd": "keys", "usages": [0xE3, 6]})
@@ -123,7 +124,7 @@ async def gestures() -> None:
     hands.release()
     got = await take()
     check("ngắt giữa chừng thì nhả tay và phím", got[0]["type"] == "release" and near(got[0], 0.3, 0.3) and got[1] == {"usages": []}, got)
-    hands.handle({"cmd": "action", "name": "recents"})
+    hands.handle({"cmd": "action", "name": "back"})
     await asyncio.sleep(0.1)
     hands.release()
     check("ngắt giữa cử chỉ cũng nhả tay", balanced(await take(0.1)))
