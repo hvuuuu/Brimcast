@@ -9,12 +9,24 @@ const NAMES: Record<string, string> = {
 
 export interface Size { w: number; h: number; name: string }
 
+/** Chế độ màn dùng khi để "Giữ nguyên". */
+export function homeOf(m: Monitor): { w: number; h: number; hz: number } {
+  const [w, h, hz] = m.home ?? [m.w, m.h, m.hz]
+  return { w, h, hz }
+}
+
+/** "1920x1080 (Full HD)"; brackets = false thì "1920x1080 Full HD", để đặt được trong một cặp ngoặc khác. */
+export function sizeLabel(w: number, h: number, brackets = true): string {
+  const n = NAMES[`${w}x${h}`]
+  return `${w}x${h}${n ? (brackets ? ` (${n})` : ` ${n}`) : ''}`
+}
+
 /** Các cỡ màn hỗ trợ, lớn trước. Cỡ đang dùng hoặc đang chọn luôn nằm trong nhóm phổ biến. */
 export function sizes(m: Monitor, display: string): { common: Size[]; other: Size[] } {
   const all = new Map<string, Size>()
   for (const [w, h] of m.modes) all.set(`${w}x${h}`, { w, h, name: NAMES[`${w}x${h}`] ?? '' })
   const list = [...all.values()].sort((a, b) => b.w * b.h - a.w * a.h)
-  const common = (x: Size): boolean => x.name !== '' || (x.w === m.w && x.h === m.h) || display.startsWith(`${x.w}x${x.h}@`)
+  const common = (x: Size): boolean => x.name !== '' || (x.w === homeOf(m).w && x.h === homeOf(m).h) || display.startsWith(`${x.w}x${x.h}@`)
   return { common: list.filter(common), other: list.filter((x) => !common(x)) }
 }
 
@@ -31,7 +43,7 @@ export function parseDisplay(d: string): { w: number; h: number; hz: number } | 
 
 /** Đổi cỡ thì giữ tần số quét nếu cỡ mới có, không thì lấy số cao nhất. */
 export function withSize(m: Monitor, display: string, w: number, h: number): string {
-  const hz = parseDisplay(display)?.hz ?? m.hz
+  const hz = parseDisplay(display)?.hz ?? homeOf(m).hz
   const list = rates(m, w, h, hz)
   return list.length ? `${w}x${h}@${list.includes(hz) ? hz : list[0]}` : ''
 }

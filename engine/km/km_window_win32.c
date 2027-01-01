@@ -67,9 +67,13 @@ static BOOL CALLBACK each_monitor(HMONITOR hm, HDC dc, LPRECT r, LPARAM lp) {
     km_json_escape(dev, jd, sizeof jd); km_json_escape(name, jn, sizeof jn);
     DEVMODEW cur = {0}; cur.dmSize = sizeof cur;
     EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &cur);
-    g_string_append_printf(e->s, "%s{\"id\":\"%s\",\"name\":\"%s\",\"primary\":%s,\"x\":%ld,\"y\":%ld,\"w\":%lu,\"h\":%lu,\"hz\":%lu,\"modes\":[",
+    /* chế độ người dùng đặt trong Windows, không đổi theo chế độ tạm lúc đang chiếu */
+    DEVMODEW home = {0}; home.dmSize = sizeof home;
+    if (!EnumDisplaySettingsW(mi.szDevice, ENUM_REGISTRY_SETTINGS, &home) || !home.dmPelsWidth || home.dmDisplayFrequency < 24) home = cur;
+    g_string_append_printf(e->s, "%s{\"id\":\"%s\",\"name\":\"%s\",\"primary\":%s,\"x\":%ld,\"y\":%ld,\"w\":%lu,\"h\":%lu,\"hz\":%lu,\"home\":[%lu,%lu,%lu],\"modes\":[",
         e->first ? "" : ",", jd, jn, (mi.dwFlags & MONITORINFOF_PRIMARY) ? "true" : "false",
-        mi.rcMonitor.left, mi.rcMonitor.top, cur.dmPelsWidth, cur.dmPelsHeight, cur.dmDisplayFrequency);
+        mi.rcMonitor.left, mi.rcMonitor.top, cur.dmPelsWidth, cur.dmPelsHeight, cur.dmDisplayFrequency,
+        home.dmPelsWidth, home.dmPelsHeight, home.dmDisplayFrequency);
     e->first = false;
     DWORD seen[256][3]; int ns = 0;
     for (DWORD i = 0; ns < 256; i++) {

@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Mode, Monitor, Preset, Sample, Scene, Settings, State, Theme } from '../shared/types'
 import { SCENE_OF } from '../shared/geometry'
-import { parseDisplay, rates, sizes, withSize, type Size } from '../shared/display'
+import { homeOf, parseDisplay, rates, sizeLabel, sizes, withSize, type Size } from '../shared/display'
 import { type Text, text } from './i18n'
 import { Stage } from './Stage'
 
@@ -80,14 +80,13 @@ function Status({ s, t }: { s: State; t: Text }) {
 }
 
 function UpdateNotice({ s, t }: { s: State; t: Text }) {
-  const { phase, version } = s.update
-  if (phase !== 'ready' && phase !== 'installing' && phase !== 'available') return null
+  const { phase, version, percent, canInstall } = s.update
+  if (phase !== 'ready' && phase !== 'installing' && phase !== 'available' && phase !== 'downloading') return null
+  const live = s.phase === 'streaming' && !s.demo
   return (
     <div className="notice update" role="status">
-      <p>{phase === 'available' ? t.updateFound(version) : t.updateReady(version)}</p>
-      {phase === 'available'
-        ? <button type="button" onClick={() => void api.update()}>{t.download}</button>
-        : <button type="button" disabled={phase === 'installing'} onClick={() => void api.update()}>{phase === 'installing' ? t.updating : t.updateNow}</button>}
+      <p>{phase === 'downloading' ? t.downloading(version, percent) : <>{t.updateFound(version)}{canInstall && ` ${live ? t.updateLive : t.updateHow}`}</>}</p>
+      {phase !== 'downloading' && <button type="button" disabled={phase === 'installing'} onClick={() => void api.update()}>{phase === 'installing' ? t.updating : canInstall ? t.updateNow : t.download}</button>}
     </div>
   )
 }
@@ -147,9 +146,10 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
   const hint = (p: Preset): ReactNode =>
     p === 'auto' ? t.autoHint(tier === 0 ? 2160 : 1080, tier === 2 ? 30 : 60) : no4k && (p === 'sharp' || p === 'max') ? t.no4k : t.presetHint[p]
   const now = parseDisplay(c.display)
-  const size = now ?? mon
+  const home = mon && homeOf(mon)
+  const size = now ?? home
   const list = mon ? sizes(mon, c.display) : { common: [], other: [] }
-  const option = (x: Size): ReactNode => <option key={`${x.w}x${x.h}`} value={`${x.w}x${x.h}`}>{`${x.w}x${x.h}${x.name && ` (${x.name})`}`}</option>
+  const option = (x: Size): ReactNode => <option key={`${x.w}x${x.h}`} value={`${x.w}x${x.h}`}>{sizeLabel(x.w, x.h)}</option>
   const resize = (v: string): void => { const [w, h] = v.split('x').map(Number); set({ display: mon && w && h ? withSize(mon, c.display, w, h) : '' }) }
   return (
     <>
@@ -185,18 +185,18 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         <div className="pair">
           <label>{t.resolution}
             <select value={now ? `${now.w}x${now.h}` : ''} onChange={(e) => resize(e.target.value)}>
-              <option value="">{t.keep}</option>
+              <option value="">{t.keep(home ? sizeLabel(home.w, home.h, false) : '–')}</option>
               {list.common.map(option)}
               {list.other.length > 0 && <optgroup label={t.otherSizes}>{list.other.map(option)}</optgroup>}
             </select>
           </label>
           <label>{t.refresh}
             <select value={now?.hz ?? ''} disabled={!mon} onChange={(e) => size && set({ display: `${size.w}x${size.h}@${e.target.value}` })}>
-              {!now && <option value="">{t.keep}</option>}
+              {!now && <option value="">{t.keep(home ? `${home.hz} Hz` : '–')}</option>}
               {mon && size && rates(mon, size.w, size.h, now?.hz).map((z) => <option key={z} value={z}>{z} Hz</option>)}
             </select>
           </label>
-          <small>{mon && `${t.screenNow(`${mon.w}x${mon.h}, ${mon.hz} Hz`)} `}{t.outputHint}</small>
+          <small>{t.outputHint}</small>
         </div>
         <Check on={c.fullscreen} set={(v) => set({ fullscreen: v })} label={t.fullscreen} />
         <Check on={c.hud} set={(v) => set({ hud: v })} label={t.hud} />
@@ -212,6 +212,7 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         <Name key={c.name} value={c.name} label={t.name} />
         <Check on={c.youtube} set={(v) => set({ youtube: v })} label={t.youtube} hint={t.youtubeHint} />
         <Check on={c.onTop} set={(v) => set({ onTop: v })} label={t.onTop} />
+        {s.update.canInstall && <Check on={c.autoUpdate} set={(v) => set({ autoUpdate: v })} label={t.autoUpdate} hint={t.autoUpdateHint} />}
       </details>
       <footer>
         <span>{s.version}</span>
@@ -224,12 +225,10 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
 }
 
 function Check4Update({ s, t }: { s: State; t: Text }) {
-  const { phase, version, percent } = s.update
+  const { phase } = s.update
   if (phase === 'checking') return <span>{t.checking}</span>
-  if (phase === 'latest') return <span>{t.latest}</span>
-  if (phase === 'downloading') return <span>{t.downloading(version, percent)}</span>
-  if (phase !== 'none' && phase !== 'failed') return null
-  return <button type="button" className="check" onClick={() => void api.update()}>{phase === 'failed' ? t.checkFailed : t.check}</button>
+  if (phase !== 'none' && phase !== 'failed' && phase !== 'latest') return null
+  return <>{phase === 'latest' && <span>{t.latest}</span>}<button type="button" className="check" onClick={() => void api.update()}>{phase === 'failed' ? t.checkFailed : t.check}</button></>
 }
 
 /** Chỉ lưu khi gõ xong, vì đổi tên phải khởi động lại phần nhận hình. */

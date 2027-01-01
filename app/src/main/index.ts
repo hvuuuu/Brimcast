@@ -45,7 +45,7 @@ async function main(): Promise<void> {
   const state: State = {
     settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
     monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, logSaved: '', version: app.getVersion(), store,
-    update: { phase: 'none', version: '', percent: 0 }
+    update: { phase: 'none', version: '', percent: 0, canInstall: false }
   }
   nativeTheme.themeSource = state.settings.theme      // CSS đọc qua prefers-color-scheme
   const watch = new LoadWatch()
@@ -203,6 +203,7 @@ async function main(): Promise<void> {
       if (state.phase === 'streaming' && !state.demo) state.needsReconnect = true
       else if (state.phase !== 'failed') { push(); await start(); return }
     } else state.needsReconnect = false
+    if (patch.autoUpdate) updater.resume()
     push()
   }
 
@@ -214,11 +215,14 @@ async function main(): Promise<void> {
     feed,
     canInstall: process.platform === 'win32' && existsSync(join(dirname(process.execPath), `Uninstall ${NAME}.exe`)),
     busy: () => state.phase === 'streaming' && !state.demo,
+    auto: () => state.settings.autoUpdate && state.phase !== 'streaming',
     changed: (u) => { state.update = u; push() },
     log,
     run: (file) => runInstaller(join(process.resourcesPath, 'elevate.exe'), file, log),
     quit: () => app.quit()
   })
+
+  state.update = updater.state
 
   /* ---------- bảng số liệu nổi trên hình ---------- */
   function placeHud(): void {
@@ -288,7 +292,7 @@ async function main(): Promise<void> {
   })
   ipcMain.handle('update', () => {
     if (store) return
-    if (state.update.phase === 'ready') return updater.install()
+    if (state.update.phase === 'ready' || (state.update.phase === 'available' && state.update.canInstall)) return updater.now()
     if (state.update.phase === 'available') return shell.openExternal(`${REPO}/releases/latest`)
     updater.check(true)
   })
@@ -304,7 +308,7 @@ async function main(): Promise<void> {
   await start()
   if (shotDir && process.argv.includes('--update')) await tryUpdate(shotDir)
   else if (shotDir) await shots(shotDir)
-  else if (!store) { setTimeout(() => updater.check(), 5000); setInterval(() => updater.check(), 6 * 3600_000) }
+  else if (!store) { setTimeout(() => updater.check(), 5000); setInterval(() => updater.check(), 3600_000) }
 
   /** Test trong CI: đợi tải xong, chụp, rồi bấm cập nhật như người dùng. */
   async function tryUpdate(dir: string): Promise<void> {

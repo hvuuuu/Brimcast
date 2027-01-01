@@ -25,6 +25,8 @@ export interface Settings {
   /** hướng dẫn phím tắt trên hình */
   keys: boolean
   youtube: boolean
+  /** có bản mới thì tự cài lúc không chiếu */
+  autoUpdate: boolean
 }
 
 export interface Monitor {
@@ -36,6 +38,8 @@ export interface Monitor {
   w: number
   h: number
   hz: number
+  /** chế độ đặt trong Windows; w, h, hz là chế độ lúc này, có thể đang đổi tạm để chiếu */
+  home?: [number, number, number]
   modes: [number, number, number][]
 }
 
@@ -86,6 +90,8 @@ export interface Update {
   phase: 'none' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'installing' | 'failed'
   version: string
   percent: number
+  /** bản cài đặt thì cập nhật ngay trong app được, bản zip thì phải mở trang tải */
+  canInstall: boolean
 }
 
 export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash' | 'log-failed'
