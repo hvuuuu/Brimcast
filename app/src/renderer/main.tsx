@@ -149,7 +149,7 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
   const now = parseDisplay(c.display)
   const size = now ?? mon
   const list = mon ? sizes(mon, c.display) : { common: [], other: [] }
-  const option = (x: Size): ReactNode => <option key={`${x.w}x${x.h}`} value={`${x.w}x${x.h}`}>{`${x.name && `${x.name}, `}${x.w} × ${x.h}`}</option>
+  const option = (x: Size): ReactNode => <option key={`${x.w}x${x.h}`} value={`${x.w}x${x.h}`}>{`${x.w}x${x.h}${x.name && ` (${x.name})`}`}</option>
   const resize = (v: string): void => { const [w, h] = v.split('x').map(Number); set({ display: mon && w && h ? withSize(mon, c.display, w, h) : '' }) }
   return (
     <>
@@ -196,7 +196,7 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
               {mon && size && rates(mon, size.w, size.h, now?.hz).map((z) => <option key={z} value={z}>{z} Hz</option>)}
             </select>
           </label>
-          <small>{mon && `${t.screenNow(`${mon.w} × ${mon.h}, ${mon.hz} Hz`)} `}{t.outputHint}</small>
+          <small>{mon && `${t.screenNow(`${mon.w}x${mon.h}, ${mon.hz} Hz`)} `}{t.outputHint}</small>
         </div>
         <Check on={c.fullscreen} set={(v) => set({ fullscreen: v })} label={t.fullscreen} />
         <Check on={c.hud} set={(v) => set({ hud: v })} label={t.hud} />
