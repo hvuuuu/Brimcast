@@ -87,6 +87,7 @@ mons = json.loads(next(l for l in m.stdout.decode("utf-8").splitlines() if l.sta
 check(m.returncode == 0 and len(mons) > 0 and mons[0]["w"] > 0, f"liet ke man hinh: {[(x['id'], x['w'], x['h'], x['hz'], len(x['modes'])) for x in mons]}")
 W, H = mons[0]["w"], mons[0]["h"]; da = W / H
 # ưu tiên một chế độ 16:9 để thử luôn phần đổi chế độ màn
+check(mons[0]["home"] == [mons[0][k] for k in ("w", "h", "hz")], f"che do goc cua man: {mons[0]['home']}")
 wide = sorted([x for x in mons[0]["modes"] if abs(x[0] / x[1] - 16 / 9) < .01], key=lambda x: -x[0] * x[1])
 want = next((x for x in wide if x[1] == 1080), wide[0] if wide else None)
 disp = f"{want[0]}x{want[1]}@{want[2]}" if want else "keep"
