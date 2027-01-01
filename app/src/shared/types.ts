@@ -14,7 +14,7 @@ export interface Settings {
   preset: Preset
   /** mức mà preset Tự động đang dùng: 0 = 4K60, 1 = 1080p60, 2 = 1080p30 */
   autoTier: number
-  custom: { height: 720 | 1080 | 1440 | 2160; fps: 30 | 60 | 120; lowLatency: boolean }
+  custom: { height: 720 | 1080 | 1440 | 2160; fps: 30 | 60; lowLatency: boolean }
   /** id màn hình của Windows, rỗng là màn chính */
   monitor: string
   /** "3840x2160@60", rỗng là giữ nguyên */

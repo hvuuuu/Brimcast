@@ -81,7 +81,7 @@ select, input:not([type]) { width: 100%; padding: 6px 8px; border: 1px solid var
 .pair { display: grid; grid-template-columns: 11fr 9fr; gap: 6px 8px; }
 .pair select { padding-inline: 4px 0; }
 .pair label { min-width: 0; }
-.custom .check, .custom .wide, .pair small { grid-column: 1 / -1; }
+.custom .check, .pair small { grid-column: 1 / -1; }
 .field { display: block; }
 aside details { display: grid; } aside details[open] summary { margin-bottom: 10px; } aside details > label { margin-top: 9px; }
 footer { margin-top: auto; padding-top: 16px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--soft); font-size: 12.5px; }

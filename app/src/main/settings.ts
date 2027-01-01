@@ -33,7 +33,7 @@ export function merge(base: Settings, raw: unknown): Settings {
   if (r.custom && typeof r.custom === 'object') {
     const c = r.custom as Record<string, unknown>
     out.custom.height = oneOf(c.height, [720, 1080, 1440, 2160] as const, base.custom.height)
-    out.custom.fps = oneOf(c.fps, [30, 60, 120] as const, base.custom.fps)
+    out.custom.fps = oneOf(c.fps, [30, 60] as const, base.custom.fps)
     if (typeof c.lowLatency === 'boolean') out.custom.lowLatency = c.lowLatency
   }
   return out

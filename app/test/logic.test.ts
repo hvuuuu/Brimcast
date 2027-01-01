@@ -151,8 +151,4 @@ describe('chọn cỡ màn và tần số quét', () => {
   it('đổi cỡ giữ tần số nếu được, không thì lấy cao nhất', () => { expect(withSize(m, '3840x2160@60', 2560, 1440)).toBe('2560x1440@60'); expect(withSize(m, '', 2560, 1440)).toBe('2560x1440@120'); expect(withSize(m, '', 1, 1)).toBe('') })
 })
 
-it('xin 120 fps thì khai cả tần số quét 120', () => {
-  const s = merge(defaults('vi'), { preset: 'custom', custom: { height: 1080, fps: 120, lowLatency: false } })
-  const a = sessionArgs(s, undefined).join(' '); expect(a).toContain('-s 1920x1080@120 -fps 120')
-  expect(sessionArgs(merge(s, { custom: { height: 1080, fps: 30 } }), undefined).join(' ')).toContain('@60 -fps 30')
-})
+it('mức 120 fps của bản thử 0.4.2 về lại 60', () => { expect(merge(defaults('vi'), { preset: 'custom', custom: { height: 1080, fps: 120 } }).custom.fps).toBe(60) })

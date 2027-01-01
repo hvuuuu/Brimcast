@@ -82,10 +82,6 @@ CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit"
          ("portrait", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (498, 1080)}),
          ("video4k", ["-s", "3840x2160@60", "-fps", "60", "-h265"], {"auto": (16, 9)})]
 CASES += [CASES[-1]] * 2          # bộ giải mã H.265 từng kẹt hẳn, chừng hai lần thì một: chạy lại cho chắc
-b120 = bytearray((samples / "video.kmv").read_bytes()); b120[5] = 120      # phát lại nhanh gấp đôi để thử 120 khung mỗi giây
-(out / "fast.kmv").write_bytes(b120); r = Run("fast", "-s", "1920x1080@120", "-fps", "120", "-kmo", "demo", W32(out / "fast.kmv"))
-check(soon(lambda: max([e["decoded"] for e in r.ev if e["ev"] == "stats"][1:] or [0]) > 90), "nhan va giai ma duoc hon 60 khung moi giay")
-print("   moi giay (nhan, giai ma, hien, bo):", [(round(e["rx"]), e["decoded"], round(e["shown"]), e["dropped"]) for e in r.ev if e["ev"] == "stats"]); r.quit(); (out / "fast.kmv").unlink(); time.sleep(1)
 for name, args, modes in CASES:
     print(f"== {name}", flush=True)
     r = Run(name, *args, "-hls", "-as", "0", "-kmo", "display", disp, "-kmo", "demo", W32(samples / f"{name}.kmv"))

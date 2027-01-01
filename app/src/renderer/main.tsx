@@ -170,10 +170,9 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
             </label>
             <label>{t.fps}
               <select value={c.custom.fps} onChange={(e) => set({ custom: { ...c.custom, fps: Number(e.target.value) as 60 } })}>
-                {[30, 60, 120].map((f) => <option key={f} value={f}>{f} fps</option>)}
+                {[30, 60].map((f) => <option key={f} value={f}>{f} fps</option>)}
               </select>
             </label>
-            {c.custom.fps > 60 && <small className="wide">{t.fpsTrialHint}</small>}
             <Check on={c.custom.lowLatency} set={(v) => set({ custom: { ...c.custom, lowLatency: v } })} label={t.lowLatency} hint={t.lowLatencyHint} />
           </div>
         )}
