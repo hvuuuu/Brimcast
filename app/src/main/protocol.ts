@@ -11,7 +11,12 @@ export type EngineEvent =
   | { ev: 'crop'; l: number; t: number; r: number; b: number }
   | { ev: 'mode'; scene: Scene; mode: Mode }
   | { ev: 'window'; visible: boolean; fullscreen: boolean; x: number; y: number; w: number; h: number }
-  | { ev: 'key'; key: 'close' | 'stats' | 'keys' | 'lower' }
+  | { ev: 'key'; key: 'close' | 'stats' | 'keys' | 'lower' | 'control' }
+  // việc trên cửa sổ hình khi đang điều khiển; x, y: 0..65535 trên khung iPhone w × h
+  | { ev: 'touch'; t: 'down' | 'move' | 'up'; x: number; y: number; w: number; h: number }
+  | { ev: 'wheel'; dx: number; dy: number; x: number; y: number; w: number; h: number }
+  | { ev: 'keys'; usages: number[] }
+  | { ev: 'action'; name: 'home' | 'back' | 'recents' }
   | { ev: 'report'; data: Record<string, number> }
   | { ev: 'error'; code: string; detail: string }
   | { ev: 'demo-done'; frames: number }

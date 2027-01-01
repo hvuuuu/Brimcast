@@ -10,6 +10,7 @@ const api: Api = {
   saveLog: () => ipcRenderer.invoke('save-log'),
   openHelp: (w) => ipcRenderer.invoke('help', w),
   update: () => ipcRenderer.invoke('update'),
+  control: (w) => ipcRenderer.invoke('control', w),
   onState: (fn) => {
     const h = (_e: unknown, s: State): void => fn(s)
     ipcRenderer.on('state', h)

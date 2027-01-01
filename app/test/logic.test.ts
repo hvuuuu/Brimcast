@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { LoadWatch } from '../src/main/adapt'
 import { cleanName, effectiveTier, qualityFor, sessionArgs } from '../src/main/args'
+import { Control, type ControlEvent } from '../src/main/control'
 import { dataDir, storeDir } from '../src/main/migrate'
 import { redact } from '../src/main/report'
 import { type EngineEvent, LineReader } from '../src/main/protocol'
@@ -152,3 +153,27 @@ describe('chọn cỡ màn và tần số quét', () => {
 })
 
 it('mức 120 fps của bản thử 0.4.2 về lại 60', () => { expect(merge(defaults('vi'), { preset: 'custom', custom: { height: 1080, fps: 120 } }).custom.fps).toBe(60) })
+
+describe('điều khiển iPhone', () => {
+  const make = (script: string) => {
+    const d = mkdtempSync(join(tmpdir(), 'control-')); mkdirSync(join(d, 'python/bin'), { recursive: true })
+    writeFileSync(join(d, 'helper.py'), ''); writeFileSync(join(d, 'python/bin/python3'), `#!${process.execPath}\n${script}`, { mode: 0o755 })
+    const ev: ControlEvent[] = []; const log: string[] = []
+    return { ev, log, c: new Control({ dir: d, data: d, onEvent: (e) => ev.push(e), onLog: (l) => log.push(l) }) }
+  }
+  const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); expect(ok()).toBe(true) }
+  const linux = it.skipIf(process.platform === 'win32')
+  it('không có thư mục điều khiển thì ẩn', () => { const d = mkdtempSync(join(tmpdir(), 'none-')); expect(new Control({ dir: d, data: d, onEvent: () => {}, onLog: () => {} }).available).toBe(false) })
+  linux('gửi lệnh, nhận trạng thái, thoát êm mà không báo lỗi', async () => {
+    const m = make(`let b='';process.stdin.on('data',d=>{b+=d;const l=b.split('\\n');b=l.pop();for(const x of l){const c=JSON.parse(x);if(c.cmd==='quit')process.exit(0);process.stdout.write(JSON.stringify({ev:'state',phase:'idle',step:x})+'\\n')}})`)
+    expect(m.c.available).toBe(true)
+    m.c.send({ cmd: 'keys', usages: [4] }); expect(m.ev).toEqual([])      // chưa chạy thì phím bị bỏ, không tự bật
+    m.c.send({ cmd: 'connect' }); m.c.send({ cmd: 'keys', usages: [4, 5] })
+    await until(() => m.ev.length === 2); expect(m.ev[1]).toMatchObject({ step: '{"cmd":"keys","usages":[4,5]}' })
+    await m.c.stop(); expect(m.ev).toHaveLength(2); expect(m.log.join()).not.toContain('usages')
+  })
+  linux('chết ngang thì báo lỗi và về trạng thái chờ', async () => {
+    const m = make('process.exit(3)'); m.c.start(); await until(() => m.ev.length === 2)
+    expect(m.ev).toEqual([{ ev: 'failed', code: 'helper', detail: 'exit 3' }, { ev: 'state', phase: 'idle', step: '' }])
+  })
+})

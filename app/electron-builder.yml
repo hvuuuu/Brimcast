@@ -6,6 +6,8 @@ files: [out/**, package.json]
 electronLanguages: [vi, en-US]
 extraResources:
   - { from: ../dist-engine, to: engine }
+  # phần điều khiển iPhone, dựng bằng control/build.sh. Không có thì app vẫn đóng gói được, chỉ ẩn mục Điều khiển
+  - { from: ../dist-control, to: control }
   - { from: ../samples, to: samples }
   - { from: ../LICENSE, to: LICENSE.txt }
   - { from: ../THIRD-PARTY.md, to: THIRD-PARTY.md }

@@ -11,6 +11,7 @@
 #include <shobjidl.h>
 #include <stdio.h>
 #include "km.h"
+#include "km_input.h"
 
 #define WM_KM_CMD  (WM_APP + 1)
 #define WM_KM_SHOW (WM_APP + 2)
@@ -29,6 +30,7 @@ static volatile LONG view_w = 1920, view_h = 1080;
 static ITaskbarList2 *taskbar;
 static POINT last_mouse;
 static bool cursor_hidden;
+static bool control;                     /* chuột và phím đi tới iPhone */
 
 typedef struct { char cmd[32]; char arg[256]; } msg_t;
 
@@ -191,6 +193,82 @@ static void set_fullscreen(bool f) {
     place();
 }
 
+/* ---------- điều khiển iPhone ----------
+ * Cửa sổ chỉ báo "bấm ở đâu, giữ phím gì"; app chuyển cho phần điều khiển gửi tới iPhone.
+ * Mất tiêu điểm, ẩn hình hay tắt điều khiển giữa chừng thì phải nhả hết, nếu không iPhone tưởng còn đang giữ. */
+static bool touching, held[256];
+static int touch_x, touch_y, touch_w, touch_h;
+static ULONGLONG touch_sent;
+
+static void send_touch(const char *t) {
+    touch_sent = GetTickCount64();
+    km_emit("{\"ev\":\"touch\",\"t\":\"%s\",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", t, touch_x, touch_y, touch_w, touch_h);
+}
+static void touch_end(void) {
+    if (!touching) return;
+    touching = false; send_touch("up");
+    if (GetCapture() == hwnd) ReleaseCapture();
+}
+static void send_keys(void) {
+    GString *s = g_string_new("");
+    for (int i = 1; i < 256; i++) if (held[i]) g_string_append_printf(s, "%s%d", s->len ? "," : "", i);
+    km_emit("{\"ev\":\"keys\",\"usages\":[%s]}", s->str);
+    g_string_free(s, TRUE);
+}
+static void release_all(void) {
+    touch_end();
+    bool any = false;
+    for (int i = 0; i < 256; i++) { any |= held[i]; held[i] = false; }
+    if (any) send_keys();
+}
+static void action(const char *name) { km_emit("{\"ev\":\"action\",\"name\":\"%s\"}", name); }
+static void key(LPARAM lp, bool down) {
+    uint8_t k = km_hid_key((unsigned) (lp >> 16) & 0xFF, lp & (1 << 24));
+    if (!k || held[k] == down) return;      /* giữ phím thì iPhone tự lặp */
+    held[k] = down; send_keys();
+}
+static void wheel(HWND h, WPARAM wp, LPARAM lp, bool side) {
+    POINT p = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) }; int x, y, w, ht;
+    ScreenToClient(h, &p);
+    int d = GET_WHEEL_DELTA_WPARAM(wp);
+    if (touching || !km_point(p.x, p.y, &x, &y, &w, &ht)) return;
+    if (!side && (GET_KEYSTATE_WPARAM(wp) & MK_SHIFT)) { side = true; d = -d; }
+    km_emit("{\"ev\":\"wheel\",\"dx\":%d,\"dy\":%d,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", side ? d : 0, side ? 0 : d, x, y, w, ht);
+}
+/* trả về true nếu đã xử lý xong, kết quả ở *r */
+static bool control_msg(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *r) {
+    int px = GET_X_LPARAM(lp), py = GET_Y_LPARAM(lp);
+    *r = 0;
+    switch (msg) {
+    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK:
+        if (!touching && km_point(px, py, &touch_x, &touch_y, &touch_w, &touch_h)) { touching = true; SetCapture(h); send_touch("down"); }
+        return true;
+    case WM_MOUSEMOVE:
+        if (touching) {
+            int x = 0, y = 0, w, ht; km_point(px, py, &x, &y, &w, &ht);
+            /* hình vừa xoay giữa lúc kéo: chỗ cũ không còn nghĩa */
+            if (w != touch_w || ht != touch_h) { touch_end(); return false; }
+            if (x != touch_x || y != touch_y) { touch_x = x; touch_y = y; if (GetTickCount64() - touch_sent >= 8) send_touch("move"); }
+        }
+        return false;
+    case WM_LBUTTONUP: touch_end(); return true;
+    case WM_CAPTURECHANGED: touch_end(); return true;
+    case WM_KILLFOCUS: release_all(); return false;
+    case WM_RBUTTONUP: action("home"); return true;
+    case WM_MBUTTONUP: action("recents"); return true;
+    case WM_XBUTTONUP: if (HIWORD(wp) == XBUTTON1) action("back"); *r = TRUE; return true;
+    case WM_MOUSEWHEEL: wheel(h, wp, lp, false); return true;
+    case WM_MOUSEHWHEEL: wheel(h, wp, lp, true); return true;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN:
+        if (wp == VK_F8 || wp == VK_F11 || (msg == WM_SYSKEYDOWN && wp == VK_F4)) return false;
+        key(lp, true); return true;
+    case WM_KEYUP: case WM_SYSKEYUP: key(lp, false); return true;
+    case WM_SYSCHAR: return true;                       /* không kêu bíp khi bấm Alt + chữ */
+    case WM_SYSCOMMAND: return (wp & 0xFFF0) == SC_KEYMENU;
+    }
+    return false;
+}
+
 static void handle(const msg_t *m) {
     if (!strcmp(m->cmd, "monitor")) { MultiByteToWideChar(CP_UTF8, 0, m->arg, -1, device, 32); device[31] = 0; have_win_rect = false; place(); }
     else if (!strcmp(m->cmd, "display")) {
@@ -200,15 +278,19 @@ static void handle(const msg_t *m) {
     }
     else if (!strcmp(m->cmd, "fullscreen")) set_fullscreen(m->arg[0] == '1');
     else if (!strcmp(m->cmd, "ontop")) { ontop = m->arg[0] == '1'; place(); }
+    else if (!strcmp(m->cmd, "control")) { if (control && m->arg[0] != '1') release_all(); control = m->arg[0] == '1'; cursor_hidden = false; }
     else km_error("bad-command", m->cmd);
 }
 
 static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    LRESULT done;
+    if (control && visible && control_msg(h, msg, wp, lp, &done)) return done;
     switch (msg) {
     case WM_KM_CMD: { msg_t *m = (msg_t *) lp; handle(m); free(m); return 0; }
     case WM_KM_SHOW:
         if (wp && !visible) { visible = true; SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED); place(); }
         else if (!wp && visible) {
+            release_all();
             if (!fullscreen) { GetWindowRect(h, &win_rect); have_win_rect = true; }
             visible = false; ShowWindow(h, SW_HIDE); restore_mode(); predict(); SetThreadExecutionState(ES_CONTINUOUS); report_window();
         }
@@ -220,6 +302,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         switch (wp) {
         case 'F': case VK_F11: set_fullscreen(!fullscreen); return 0;
         case VK_ESCAPE: set_fullscreen(false); return 0;
+        case VK_F8: if (!(lp & (1 << 30))) km_emit("{\"ev\":\"key\",\"key\":\"control\"}"); return 0;
         case 'M': km_cycle_mode(); return 0;
         case 'R': km_emit("{\"ev\":\"key\",\"key\":\"lower\"}"); return 0;    /* app chỉ nhận khi đang mời hạ mức */
         case 'H': km_emit("{\"ev\":\"key\",\"key\":\"keys\"}"); return 0;
@@ -232,7 +315,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (p.x != last_mouse.x || p.y != last_mouse.y) { last_mouse = p; cursor_hidden = false; SetTimer(h, TIMER_CURSOR, 2000, NULL); }
         return 0;
     }
-    case WM_TIMER: if (wp == TIMER_CURSOR) { KillTimer(h, TIMER_CURSOR); if (fullscreen) { cursor_hidden = true; SetCursor(NULL); } } return 0;
+    case WM_TIMER: if (wp == TIMER_CURSOR) { KillTimer(h, TIMER_CURSOR); if (fullscreen && !control) { cursor_hidden = true; SetCursor(NULL); } } return 0;
     case WM_SETCURSOR: if (LOWORD(lp) == HTCLIENT) { SetCursor(cursor_hidden && fullscreen ? NULL : LoadCursor(NULL, IDC_ARROW)); return TRUE; } break;
     case WM_SIZE: case WM_MOVE: if (visible) report_window(); break;     /* GStreamer cũng cần WM_SIZE */
     case WM_DISPLAYCHANGE: if (visible && fullscreen) {

@@ -4,9 +4,10 @@ import { basename, dirname, join } from 'node:path'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { NAME } from '../shared/brand'
-import type { Notice, Sample, Scene, Settings, State } from '../shared/types'
+import { CONTROL_ERRORS, CONTROL_STEPS, type ControlError, type ControlStep, type Notice, type Sample, type Scene, type Settings, type State } from '../shared/types'
 import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
+import { Control, type ControlEvent } from './control'
 import { Engine } from './engine'
 import type { EngineEvent } from './protocol'
 import { cleanOld, dataDir, storeDir } from './migrate'
@@ -44,7 +45,7 @@ async function main(): Promise<void> {
 
   const state: State = {
     settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
-    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, logSaved: '', version: app.getVersion(), store,
+    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, control: { available: false, phase: 'idle', step: 'start', phone: null, error: null, paused: false, toast: false }, logSaved: '', version: app.getVersion(), store,
     update: { phase: 'none', version: '', percent: 0 }
   }
   nativeTheme.themeSource = state.settings.theme      // CSS đọc qua prefers-color-scheme
@@ -73,6 +74,12 @@ async function main(): Promise<void> {
     }
   })
 
+  const control = new Control({
+    dir: app.isPackaged ? join(process.resourcesPath, 'control') : (process.env.BRIMCAST_CONTROL_DIR ?? join(app.getAppPath(), '..', 'dist-control')),
+    data: join(data, 'control'), onEvent: onControl, onLog: log
+  })
+  state.control.available = control.available
+
   const monitor = () => state.monitors.find((m) => m.id === state.settings.monitor) ?? state.monitors.find((m) => m.primary) ?? state.monitors[0]
   const push = (): void => {
     for (const w of [win, hud]) if (w && !w.isDestroyed()) w.webContents.send('state', state)
@@ -95,6 +102,7 @@ async function main(): Promise<void> {
     runningArgs = args.join('\n')
     if (state.demo) args.push('-kmo', 'demo', samplePath(state.demo), '-as', '0')
     watch.reset()
+    sentControl = ''      // engine mới luôn bắt đầu với chuột phím thuộc về Windows
     await engine.start(args, liveOptions(state.settings))
     // lần đầu GStreamer phải quét plugin nên có thể lâu; quá 45 giây là treo
     clearTimeout(slowStart)
@@ -125,22 +133,82 @@ async function main(): Promise<void> {
     if (scene) toastTimer = setTimeout(() => { state.toast = null; push() }, 2500)
   }
 
+  /* ---------- điều khiển iPhone ----------
+   * Nối khi iPhone đang chiếu và người dùng đã bật. Chiếu dừng hẳn thì ngắt, để iPhone trả lại camera và micro. */
+  let controlIdle: NodeJS.Timeout | undefined
+  let controlToast: NodeJS.Timeout | undefined
+  let sentControl = ''
+  function syncControl(): void {
+    const c = state.control
+    if (!c.available) return
+    const mirroring = state.phase === 'streaming' && !state.demo
+    if (state.settings.control && mirroring) {
+      clearTimeout(controlIdle); controlIdle = undefined
+      if (c.phase === 'idle' && c.phone !== null && !c.error) { c.phase = 'connecting'; c.step = 'start'; c.paused = false; tellControl(); control.send({ cmd: 'connect' }) }
+    } else if (c.phase === 'connecting' || c.phase === 'on') {
+      if (!state.settings.control) { clearTimeout(controlIdle); controlIdle = undefined; control.send({ cmd: 'disconnect' }) }
+      // chuyển qua lại giữa phản chiếu và YouTube, hay kết nối lại, chỉ mất vài giây
+      else controlIdle ??= setTimeout(() => { controlIdle = undefined; control.send({ cmd: 'disconnect' }) }, 15000)
+    }
+    const on = c.phase === 'on' && !c.paused && mirroring ? '1' : '0'
+    if (on !== sentControl) { sentControl = on; engine.send('control', on) }
+  }
+  function tellControl(): void {
+    clearTimeout(controlToast)
+    state.control.toast = true
+    controlToast = setTimeout(() => { state.control.toast = false; push() }, state.control.error ? 8000 : 3000)
+  }
+  function onControl(e: ControlEvent): void {
+    const c = state.control
+    if (e.ev === 'paired') {
+      log(`điều khiển: ${e.name === null ? 'chưa' : 'đã'} thiết lập`)
+      const first = c.phase === 'setup' && e.name !== null
+      c.phone = e.name
+      // vừa thiết lập xong là muốn dùng
+      if (first) { c.error = null; state.settings.control = true; save(settingsFile, state.settings) }
+    } else if (e.ev === 'failed') {
+      log(`điều khiển lỗi ${e.code}: ${e.detail}`)
+      c.error = CONTROL_ERRORS.includes(e.code as ControlError) ? (e.code as ControlError) : 'unknown'
+      if (c.error === 'not-paired') c.phone = null
+      tellControl()
+    } else {
+      log(`điều khiển: ${e.phase} ${e.step}`)
+      if (e.phase === 'on' && c.phase !== 'on') { c.error = null; hint(10000) }
+      const changed = c.phase !== e.phase && e.phase !== 'idle'
+      c.phase = e.phase
+      if (CONTROL_STEPS.includes(e.step as ControlStep)) c.step = e.step as ControlStep
+      if (changed) tellControl()
+    }
+    syncControl(); push()
+  }
+  /** F8 trên hình: đang điều khiển thì tạm dừng hoặc tiếp tục, chưa nối thì nối. */
+  function toggleControl(): void {
+    const c = state.control
+    if (!c.available || c.phase === 'setup') return
+    if (c.phase === 'on') { c.paused = !c.paused; hint(5000); tellControl(); syncControl(); push() }
+    else if (c.phone === null) { c.error = 'not-paired'; tellControl(); push() }
+    else if (c.phase === 'connecting') { tellControl(); push() }
+    else { c.error = null; if (state.settings.control) { syncControl(); push() } else void apply({ control: true }) }
+  }
+
   let idle: NodeJS.Timeout | undefined
   let links = 0
   let ticks = 0
   function onEvent(e: EngineEvent): void {
+    // trước dòng ghi nhật ký: phím người dùng gõ không được lưu lại
+    if (e.ev === 'touch' || e.ev === 'wheel' || e.ev === 'keys' || e.ev === 'action') { const { ev, ...m } = e; control.send({ cmd: ev, ...m }); return }
     if (e.ev !== 'stats') log(`@ ${JSON.stringify(e)}`)
     switch (e.ev) {
-      case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; push(); updater.resume(); break
+      case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; syncControl(); push(); updater.resume(); break
       case 'client': state.client = e.name; push(); break
       case 'connections': links = e.n; if (e.n === 0) { state.client = ''; push() } break
       case 'stream':
         clearTimeout(idle)
-        if (e.on) { if (state.phase !== 'streaming') hint(10000); state.phase = 'streaming'; crashes = 0; watch.reset(); state.notice = null; push() }
+        if (e.on) { if (state.phase !== 'streaming') hint(10000); state.phase = 'streaming'; crashes = 0; watch.reset(); state.notice = null; if (state.control.phase === 'idle') state.control.error = null; syncControl(); push() }
         // đang chuyển giữa phản chiếu và YouTube thì hình tắt chừng một giây rồi có lại, đừng vội coi là xong
         else idle = setTimeout(() => {
           if (state.phase !== 'streaming') return
-          state.phase = 'waiting'; state.stats = null; offer(null); hint(0); toast(null); push()
+          state.phase = 'waiting'; state.stats = null; offer(null); hint(0); toast(null); syncControl(); push()
           updater.resume()
           if (state.needsReconnect && !state.demo) void start()
         }, links > 0 ? 2500 : 0)
@@ -177,6 +245,7 @@ async function main(): Promise<void> {
           const shown = state.settings.keys && (state.settings.hud || state.hint)
           hint(shown ? 0 : 10000); void apply({ keys: !shown })
         }
+        else if (e.key === 'control') toggleControl()
         else if (e.key === 'lower') { if (state.offer) { state.notice = null; void start() } }
         else { state.demo = null; void start() }      // đóng cửa sổ hình = ngắt kết nối
         break
@@ -195,6 +264,7 @@ async function main(): Promise<void> {
     state.settings = next
     nativeTheme.themeSource = next.theme
     save(settingsFile, next)
+    if (next.control !== old.control) { state.control.error = null; syncControl() }
     const now = state.stats?.scene
     if (now && next.modes[now] !== old.modes[now]) toast(now)
     const before = liveOptions(old)
@@ -224,7 +294,7 @@ async function main(): Promise<void> {
   function placeHud(): void {
     if (!hud || hud.isDestroyed() || noWindow) return
     const v = video
-    if (!v?.visible || (!state.settings.hud && !state.offer && !(state.hint && state.settings.keys) && !state.toast) || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
+    if (!v?.visible || (!state.settings.hud && !state.offer && !(state.hint && state.settings.keys) && !state.toast && !state.control.toast) || v.w < 300) { if (hud.isVisible()) hud.hide(); return }
     const r = { x: v.x, y: v.y, width: v.w, height: v.h }
     const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r
     const b = { x: Math.round(dip.x) + 16, y: Math.round(dip.y) + 16, width: Math.round(dip.width) - 32, height: state.offer || dip.width < 1412 ? 420 : 125 }
@@ -260,7 +330,7 @@ async function main(): Promise<void> {
     if (quitting) return
     quitting = true
     ev.preventDefault()
-    void engine.stop().finally(() => app.quit())
+    void Promise.all([engine.stop(), control.stop()]).finally(() => app.quit())
   })
 
   ipcMain.handle('get', () => state)
@@ -272,6 +342,14 @@ async function main(): Promise<void> {
   })
   ipcMain.handle('reconnect', () => { state.demo = null; crashes = 0; state.notice = null; return start() })
   ipcMain.handle('dismiss', () => { state.logSaved = ''; notice(null) })
+  ipcMain.handle('control', (_e, what: string) => {
+    const c = state.control
+    if (!c.available || c.phase === 'setup') return
+    c.error = null
+    if (what === 'setup') { c.phase = 'setup'; c.step = 'find'; control.send({ cmd: 'setup' }) }
+    else syncControl()
+    push()
+  })
   const saveLog = (dir: string): string => {
     const name = `${NAME}-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`
     const file = join(dir, name)
@@ -302,6 +380,7 @@ async function main(): Promise<void> {
   const changed = (): void => { clearTimeout(t); t = setTimeout(() => void refresh(), 800) }
   screen.on('display-added', changed); screen.on('display-removed', changed); screen.on('display-metrics-changed', changed)
   await start()
+  control.start()
   if (shotDir && process.argv.includes('--update')) await tryUpdate(shotDir)
   else if (shotDir) await shots(shotDir)
   else if (!store) { setTimeout(() => updater.check(), 5000); setInterval(() => updater.check(), 6 * 3600_000) }

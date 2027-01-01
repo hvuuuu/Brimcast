@@ -59,6 +59,28 @@ def soon(f, t=20):
 def shot(name):
     im = ImageGrab.grab(xdisplay=os.environ.get("DISPLAY")); im.save(out / f"{name}.png"); return im
 
+# ---------- chuột và phím giả, để thử chế độ điều khiển iPhone ----------
+if not WINE:
+    import ctypes
+    u32 = ctypes.windll.user32
+    u32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]; u32.SetProcessDpiAwarenessContext(-4)
+def mouse(flags, data=0): u32.mouse_event(flags, 0, 0, data & 0xFFFFFFFF, 0); time.sleep(.06)
+def move(x, y): u32.SetCursorPos(int(x), int(y)); time.sleep(.06)
+def press(scan, up=None, ext=False):
+    for f in ((0, 2) if up is None else (2 if up else 0,)): u32.keybd_event(u32.MapVirtualKeyW(scan | (0xE000 if ext else 0), 3), scan, f | (1 if ext else 0), 0); time.sleep(.06)
+def since(r, n, *kinds): time.sleep(.25); return [e for e in r.ev[n:] if e["ev"] in kinds]
+def control_points(r, name, mode, box, frame, content):
+    """Bấm vào những chỗ nhìn thấy trên ảnh chụp, iPhone phải nhận đúng chỗ đó trên khung của nó.
+    box: vùng có hình trên màn (đo từ ảnh); content: vùng có hình trong khung iPhone."""
+    l, t, rr, b = r.last("stats")["crop"]; w, h = frame
+    seen = (max(content[0], l / w), max(content[1], t / h), min(content[2], 1 - rr / w), min(content[3], 1 - b / h))
+    sw, sh = u32.GetSystemMetrics(0), u32.GetSystemMetrics(1); bad = []
+    for fx, fy in ((.1, .1), (.5, .5), (.9, .2), (.25, .85)):
+        move((box[0] + (box[2] - box[0]) * fx) * sw, (box[1] + (box[3] - box[1]) * fy) * sh); n = len(r.ev); mouse(2); mouse(4)
+        got = since(r, n, "touch"); want = (seen[0] + (seen[2] - seen[0]) * fx, seen[1] + (seen[3] - seen[1]) * fy)
+        if [e["t"] for e in got] != ["down", "up"] or any(abs(e["x"] / 65535 - want[0]) > .012 or abs(e["y"] / 65535 - want[1]) > .012 or (e["w"], e["h"]) != frame for e in got): bad.append((want, got))
+    check(not bad, f"{name}/{mode}: bam dung cho tren iPhone {bad[:2]}")
+
 m = subprocess.run([*exe, "-km-monitors"], env=env, capture_output=True, cwd=eng / "bin", timeout=60)
 print(m.stdout.decode("utf-8", "replace")[:600], m.stderr.decode("utf-8", "replace")[:600], "rc", m.returncode)
 mons = json.loads(next(l for l in m.stdout.decode("utf-8").splitlines() if l.startswith("@KM "))[4:])["list"]
@@ -81,6 +103,8 @@ CASES = [("video", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (16, 9), "fit"
          ("full", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (da, 1), "fill": (da, 1), "stretch": (da, 1)}),
          ("portrait", ["-s", "1920x1080@60", "-fps", "60"], {"auto": (498, 1080)}),
          ("video4k", ["-s", "3840x2160@60", "-fps", "60", "-h265"], {"auto": (16, 9)})]
+# khung iPhone gửi, và phần có hình nằm giữa khung đó
+FRAME = {"video": ((1920, 884), (1572, 884)), "film": ((1920, 884), (1572, 658)), "full": ((1920, 884), (1920, 884)), "portrait": ((498, 1080), (498, 1080))}
 CASES += [CASES[-1]] * 2          # bộ giải mã H.265 từng kẹt hẳn, chừng hai lần thì một: chạy lại cho chắc
 for name, args, modes in CASES:
     print(f"== {name}", flush=True)
@@ -97,6 +121,9 @@ for name, args, modes in CASES:
         if name in ("video", "film") and mode == "fit": exp = expect(1920, 884); x = (1920 - 1572) / 2 / 1920; w = exp[2] - exp[0]; exp = (exp[0] + x * w, exp[1], exp[2] - x * w, exp[3])
         def look(): global im, b; im = shot(f"{name}-{mode}"); b = bright_box(im); return near(b, exp)
         check(soon(look), f"{name}/{mode}: hinh o {fmt(b)}, can {fmt(exp)}, anh {im.size}")
+        if not WINE and name in FRAME:
+            (fw, fh), (cw, ch) = FRAME[name]; r.send("control 1"); time.sleep(.2)
+            control_points(r, name, mode, b, (fw, fh), ((1 - cw / fw) / 2, (1 - ch / fh) / 2, (1 + cw / fw) / 2, (1 + ch / fh) / 2)); r.send("control 0")
     if name == "full":
         r.send("mode auto"); ok = soon(lambda: r.last("stats")["mode"] == "auto" and r.last("stats")["stretch"] and r.last("stats")["crop"] == [0, 0, 0, 0]); check(ok, f"game khong bi cat mep: {r.last('stats')['crop']}")
     scene = {"full": "game", "portrait": "portrait"}.get(name, "video")
@@ -126,6 +153,25 @@ r = Run("window", "-as", "0", "-kmo", "fullscreen", "0", "-kmo", "demo", W32(sam
 r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 30); time.sleep(1); shot("windowed")
 w = r.last("window"); check(bool(w) and not w["fullscreen"] and w["w"] < W, f"che do cua so: {w}")
 r.send("fullscreen 1"); time.sleep(1.5); w = r.last("window"); check(w["fullscreen"] and w["w"] == W and w["h"] == H, f"bat toan man hinh: {w}")
+if not WINE:
+    print("== dieu khien iPhone", flush=True)
+    vx, vy = W // 2, H // 2; move(vx, vy)
+    n = len(r.ev); mouse(2); mouse(4); press(0x32); press(0x42)
+    got = [(e["ev"], e.get("key")) for e in since(r, n, "touch", "keys", "mode", "key")]; check(got == [("mode", None), ("key", "control")], f"chua bat: phim M, F8 van cua Brimcast: {got}")
+    r.send("mode auto"); r.send("control 1"); time.sleep(.3)
+    n = len(r.ev); mouse(2)
+    for i in range(1, 11): move(vx, vy - i * 20)
+    mouse(4); got = since(r, n, "touch"); ys = [e["y"] for e in got]
+    check(len(got) > 5 and got[0]["t"] == "down" and got[-1]["t"] == "up" and all(e["t"] == "move" for e in got[1:-1]) and ys == sorted(ys, reverse=True), f"keo chuot: {[(e['t'], e['y']) for e in got]}")
+    n = len(r.ev); mouse(2); mouse(4); mouse(2); mouse(4); got = [e["t"] for e in since(r, n, "touch", "window")]; check(got == ["down", "up"] * 2, f"bam hai lan la hai lan cham: {got}")
+    n = len(r.ev); mouse(8); mouse(16); mouse(32); mouse(64); mouse(128, 1); mouse(256, 1); got = [e["name"] for e in since(r, n, "action")]; check(got == ["home", "recents", "back"], f"nut chuot: {got}")
+    n = len(r.ev); mouse(0x800, -120); mouse(0x1000, 120); got = [(e["dx"], e["dy"]) for e in since(r, n, "wheel")]; check(got == [(0, -120), (120, 0)], f"lan chuot: {got}")
+    n = len(r.ev); press(0x1D, False); press(0x2E); press(0x1D, True); press(0x48, ext=True); press(0x32); press(0x01); press(0x38, False); press(0x1E); press(0x38, True)
+    got = [e["usages"] for e in since(r, n, "keys", "mode")]; check(got == [[227], [6, 227], [227], [], [82], [], [16], [], [41], [], [226], [4, 226], [226], []], f"phim: {got}")
+    check(r.last("window")["fullscreen"], "Esc gui sang iPhone, khong thu nho hinh")
+    n = len(r.ev); press(0x1E, False); mouse(2); r.send("control 0"); got = [e.get("t", e.get("usages")) for e in since(r, n, "keys", "touch")]; check(got == [[4], "down", "up", []], f"tat giua chung thi nha het: {got}"); mouse(4); press(0x1E, True)
+    r.send("control 1"); time.sleep(.3); n = len(r.ev); press(0x42); press(0x57); time.sleep(1); got = [e["key"] for e in since(r, n, "key")]; check(got == ["control"] and not r.last("window")["fullscreen"], f"F8, F11 van cua Brimcast: {got}")
+    press(0x57); time.sleep(1); check(r.last("window")["fullscreen"], "F11 bat lai toan man hinh")
 # app chết đột ngột: engine phải tự thoát theo
 r.p.stdin.close()
 try: check(r.p.wait(8) == 0, "tu thoat khi app dong")

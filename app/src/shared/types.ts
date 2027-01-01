@@ -25,6 +25,8 @@ export interface Settings {
   /** hướng dẫn phím tắt trên hình */
   keys: boolean
   youtube: boolean
+  /** tự nối phần điều khiển mỗi khi iPhone chiếu */
+  control: boolean
 }
 
 export interface Monitor {
@@ -74,12 +76,34 @@ export interface State {
   hint: boolean
   /** kiểu hình vừa đổi, báo to giữa mép trên của hình */
   toast: { scene: Scene; mode: Mode } | null
+  control: ControlState
   /** tên file nhật ký vừa lưu */
   logSaved: string
   version: string
   /** cài từ Microsoft Store: Store tự cập nhật nên app không kiểm tra nữa */
   store: boolean
   update: Update
+}
+
+export type ControlPhase = 'idle' | 'setup' | 'connecting' | 'on'
+export const CONTROL_ERRORS = ['no-driver', 'denied', 'locked', 'trust', 'no-cable', 'many-phones', 'old-ios', 'developer-mode', 'not-found', 'not-paired', 'lost', 'timeout', 'media-in-use', 'helper', 'unknown'] as const
+export type ControlError = (typeof CONTROL_ERRORS)[number]
+export const CONTROL_STEPS = ['start', 'find', 'trust', 'tools', 'pair', 'open', 'again'] as const
+export type ControlStep = (typeof CONTROL_STEPS)[number]
+
+/** Điều khiển iPhone bằng chuột và phím ngay trên hình */
+export interface ControlState {
+  /** bản cài này có kèm phần điều khiển */
+  available: boolean
+  phase: ControlPhase
+  step: ControlStep
+  /** iPhone đã thiết lập qua cáp; null là chưa */
+  phone: string | null
+  error: ControlError | null
+  /** đã nối nhưng đang để chuột phím lại cho Windows (F8) */
+  paused: boolean
+  /** báo ngắn trên hình khi vừa đổi trạng thái */
+  toast: boolean
 }
 
 export interface Update {
@@ -101,5 +125,7 @@ export interface Api {
   openHelp(what: 'repo' | 'issues'): Promise<void>
   /** kiểm tra, cài, hoặc mở trang tải, tuỳ đang ở bước nào */
   update(): Promise<void>
+  /** thiết lập bằng cáp, hoặc thử nối lại */
+  control(what: 'setup' | 'retry'): Promise<void>
   onState(fn: (s: State) => void): () => void
 }
