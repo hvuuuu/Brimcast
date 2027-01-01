@@ -127,7 +127,7 @@ function Live({ s, t }: { s: State; t: Text }) {
         <div><dt>{t.lost}</dt><dd>{x.dropped} {t.perSec}</dd></div>
       </dl>
       {!s.demo && <><p className="hint">{t.still}</p><button type="button" onClick={() => void api.reconnect()}>{t.disconnect}</button></>}
-      <p className="hint">{t.keys}</p>
+      <p className="hint">{s.control.phase === 'on' && !s.control.paused && !s.demo ? t.controlKeys : t.keys}</p>
     </div>
   )
 }
@@ -153,6 +153,7 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
   const resize = (v: string): void => { const [w, h] = v.split('x').map(Number); set({ display: mon && w && h ? withSize(mon, c.display, w, h) : '' }) }
   return (
     <>
+      {s.control.available && <ControlBox s={s} t={t} />}
       <fieldset>
         <legend>{t.quality}</legend>
         {PRESETS.map((p) => (
@@ -221,6 +222,29 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         <button type="button" onClick={() => void api.saveLog()}>{t.report}</button>
       </footer>
     </>
+  )
+}
+
+function ControlBox({ s, t }: { s: State; t: Text }) {
+  const c = s.control
+  const on = s.settings.control
+  const busy = c.phase === 'setup'
+  const now = c.phase === 'connecting' ? t.controlSteps[c.step] : c.phase === 'on' ? t.controlState[c.paused ? 'paused' : 'live'] : t.controlState[on ? 'wait' : 'off']
+  const setup = <button type="button" className={c.phone === null ? '' : 'plain'} disabled={busy} onClick={() => void api.control('setup')}>{c.phone === null ? t.controlSetup : t.controlAgain}</button>
+  return (
+    <fieldset>
+      <legend>{t.control}</legend>
+      {c.phone === null ? <>
+        <small>{t.controlIntro}</small>
+        <ol className="guide">{t.controlGuide.map((x, i) => <li key={x}>{x}{i === 0 && <> <button type="button" className="plain" onClick={() => void api.openHelp('apple-devices')}>{t.getDevices}</button></>}</li>)}</ol>
+      </> : <Check on={on} set={(v) => set({ control: v })} label={t.controlOn} hint={c.error || busy ? undefined : now} />}
+      {busy && <p className="step" role="status">{t.controlSteps[c.step]}</p>}
+      {c.error && <p className="problem" role="alert">{t.controlErrors[c.error]}</p>}
+      {c.phone !== null && c.error && on && s.phase === 'streaming' && <button type="button" onClick={() => void api.control('retry')}>{t.controlRetry}</button>}
+      {c.phase === 'on' && <button type="button" onClick={() => void api.press('control')}>{c.paused ? t.keyResume : t.keyPause}</button>}
+      {c.phone !== null && on && !c.error && <small>{t.controlNote}</small>}
+      {setup}
+    </fieldset>
   )
 }
 

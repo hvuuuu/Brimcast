@@ -14,8 +14,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Test phần cắt viền
-        run: gcc -O2 -Wall -o /tmp/crop engine/tests/test_crop.c engine/km/km_crop.c -lm && /tmp/crop
+      - name: Test phần cắt viền, chỗ bấm và mã phím
+        run: |
+          gcc -O2 -Wall -o /tmp/crop engine/tests/test_crop.c engine/km/km_crop.c -lm && /tmp/crop
+          gcc -O2 -Wall -o /tmp/input engine/tests/test_input.c engine/km/km_input.c -lm && /tmp/input
       - name: Build engine cho Windows
         run: |
           sudo apt-get update -q
@@ -23,6 +25,12 @@ jobs:
           engine/build.sh
       - uses: actions/upload-artifact@v4
         with: { name: engine, path: dist-engine }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Dựng phần điều khiển iPhone
+        run: control/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: control, path: dist-control }
 
   # hai nhóm test chạy song song; trượt nhóm nào thì chạy lại nhóm đó. Phát hành cần cả hai
   engine-test:
@@ -57,6 +65,8 @@ jobs:
       - run: pip install -q pillow
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: control, path: dist-control }
       - name: Build app
         working-directory: app
         run: |
@@ -64,6 +74,14 @@ jobs:
           npm run typecheck
           npm test
           npm run dist
+      - name: Phần điều khiển iPhone trong gói
+        shell: pwsh
+        run: |
+          $d = "app/dist/win-unpacked/resources/control"
+          & "$d/python/python.exe" -I -X utf8 "$d/helper.py" --selftest
+          if ($LASTEXITCODE) { exit 1 }
+          & "$d/python/python.exe" -X utf8 control/tests/helper_check.py
+          if ($LASTEXITCODE) { exit 1 }
       - name: Bản đang phát hành, để thử cập nhật lên bản này
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }

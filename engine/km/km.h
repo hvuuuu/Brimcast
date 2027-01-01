@@ -50,6 +50,9 @@ void km_emit(const char *fmt, ...);
 void km_json_escape(const char *in, char *out, size_t outlen);
 void km_view_changed(void);
 void km_cycle_mode(void);
+/* chế độ điều khiển iPhone: điểm trên cửa sổ thành điểm trên khung iPhone (0..65535); w, h là cỡ khung.
+ * false: điểm ngoài hình, hoặc đang không có hình để bấm (khi đó w là 0) */
+bool km_point(int px, int py, int *x, int *y, int *w, int *h);
 #ifdef __cplusplus
 }
 #endif

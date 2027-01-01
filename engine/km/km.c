@@ -1,5 +1,6 @@
 /* Brimcast – lõi điều khiển engine. GPL-3.0-or-later. */
 #include "km.h"
+#include "km_input.h"
 #include <gst/video/video.h>
 #include <plist/plist.h>
 #include <stdarg.h>
@@ -133,6 +134,18 @@ bool km_set_option(const char *k, const char *v) {
     return true;
 }
 void km_view_changed(void) { g_atomic_int_set(&view_dirty, 1); }
+bool km_point(int px, int py, int *x, int *y, int *w, int *h) {
+    int vw, vh; km_window_size(&vw, &vh);
+    km_rect_t c = {0, 0, 0, 0}; bool st = false; *w = *h = 0;
+    g_mutex_lock(&lock);
+    for (int i = 0; i < MAX_PIPES && active && !*w; i++) {
+        km_pipe_t *p = &pipes[i];
+        if (!p->pipeline || !p->have_info || strcmp(p->codec, active_codec)) continue;
+        *w = p->info.width; *h = p->info.height; c = p->applied; st = p->fills;
+    }
+    g_mutex_unlock(&lock);
+    return *w && km_point_to_frame(vw, vh, *w, *h, c, st, px, py, x, y);
+}
 
 /* ---------- pipeline ----------
  * km_crop cắt, km_scale co về đúng cỡ khung nhìn (km_size) rồi mới tới sink. Nhờ vậy đổi vùng cắt
