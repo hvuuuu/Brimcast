@@ -57,7 +57,7 @@ export const barShown = (s: State): boolean => s.phase === 'streaming' && !s.dem
 /** Thanh nhỏ nằm trong viền đen bên phải nếu đủ chỗ, không thì giữa mép trên. Kết quả theo cỡ cửa sổ hình. */
 export function barPlace(s: State['stats'], W: number, H: number, w: number): { x: number; y: number } {
   const side = s?.w && s.h ? W * place(s.stretch, s.w, s.h, s.crop, W / H).x : 0
-  return side >= 230 ? { x: Math.round(W - w - 16), y: 16 } : { x: Math.round((W - w) / 2), y: 0 }
+  return side >= 340 ? { x: Math.round(W - w - 16), y: 16 } : { x: Math.round((W - w) / 2), y: 0 }
 }
 
 /** Phần màn hình có hình, 0..1 */

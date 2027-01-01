@@ -6,7 +6,7 @@ export function defaults(lang: Lang): Settings {
   return {
     lang, theme: 'system', name: NAME, modes: { video: 'auto', game: 'auto', portrait: 'auto' }, preset: 'auto', autoTier: 0,
     custom: { height: 1080, fps: 60, lowLatency: false },
-    monitor: '', display: '', fullscreen: true, onTop: false, hud: false, keys: true, youtube: true, autoUpdate: false, control: false
+    monitor: '', display: '', fullscreen: true, onTop: false, hud: false, keys: true, youtube: true, autoUpdate: false, control: false, barTip: true
   }
 }
 
@@ -29,7 +29,7 @@ export function merge(base: Settings, raw: unknown): Settings {
   if (out.name === OLD_NAME || out.name.startsWith(`${OLD_NAME} (`)) out.name = NAME + out.name.slice(OLD_NAME.length)
   if (typeof r.monitor === 'string' && /^(\\\\\.\\DISPLAY\d+)?$/.test(r.monitor)) out.monitor = r.monitor
   if (typeof r.display === 'string' && /^(\d{3,5}x\d{3,5}@\d{2,3})?$/.test(r.display)) out.display = r.display
-  for (const k of ['fullscreen', 'onTop', 'hud', 'keys', 'youtube', 'autoUpdate', 'control'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean
+  for (const k of ['fullscreen', 'onTop', 'hud', 'keys', 'youtube', 'autoUpdate', 'control', 'barTip'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean
   if (r.custom && typeof r.custom === 'object') {
     const c = r.custom as Record<string, unknown>
     out.custom.height = oneOf(c.height, [720, 1080, 1440, 2160] as const, base.custom.height)

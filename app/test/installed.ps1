@@ -33,6 +33,7 @@ if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { Get-Content "$out/brim
 if (!$r.waiting -or !$r.streaming -or !$r.waitingAgain) { throw 'luong chinh khong chay het' }
 Write-Host "thanh tren hinh: $($r.bar | ConvertTo-Json -Compress -Depth 5)"
 if (!$r.bar.shown -or !$r.bar.opened -or !$r.bar.stays -or !$r.bar.pressed) { throw 'thanh tren hinh bam khong duoc' }
+if (!$r.bar.tip -or !$r.bar.tipDone) { throw 'loi chi dan lan dau tren thanh nho sai' }
 if (!$r.bar.before -or !$r.bar.after) { throw 'bam thanh tren hinh lam cua so hinh mat ban phim' }
 if (!$r.theme[0] -or $r.theme[1]) { throw 'doi sang/toi khong an' }
 if ($r.scenes.scene -ne 'game' -or $r.scenes.mode -ne 'fit' -or $r.scenes.saved.video -ne 'auto' -or $r.scenes.saved.game -ne 'fit') { throw 'kieu hinh theo tinh huong sai' }

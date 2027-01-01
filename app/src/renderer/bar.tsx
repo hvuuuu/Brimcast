@@ -9,7 +9,7 @@ import { text } from './i18n'
 /** Thanh nhỏ trên hình: luôn cho biết chuột phím đang ở đâu, bấm vào thì mở đủ các nút, không cần F8 trước. */
 function Bar() {
   const [s, setS] = useState<State | null>(null)
-  const [open, setOpen] = useState(false)
+  const [picked, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const leave = useRef(0)
   useEffect(() => { void window.brimcast.get().then(setS); return window.brimcast.onState(setS) }, [])
@@ -17,15 +17,22 @@ function Bar() {
   if (!s) return null
   const t = text[s.settings.lang]
   const c = s.control
+  const tip = s.settings.barTip && c.phase === 'on'
+  const open = picked || tip
+  const known = (): void => { if (s.settings.barTip) void window.brimcast.press('tip') }
   const live = c.phase === 'on' && !c.paused
   const label = c.phase === 'connecting' ? t.controlToast.connecting : c.phase !== 'on' ? t.controlToast.failed : !live ? t.controlToast.paused : c.focused ? t.controlToast.on : t.barFocus
   // cửa sổ đổi cỡ dưới con trỏ đứng yên cũng có thể báo là chuột đã rời đi, nên hỏi lại trước khi đóng
   const later = (): void => { clearTimeout(leave.current); leave.current = window.setTimeout(() => void window.brimcast.barOver().then((on) => on ? later() : setOpen(false)), 600) }
-  const row = (what: Press, name: string, key?: string) => <button type="button" onClick={() => void window.brimcast.press(what)}><span>{name}</span>{key && <kbd>{key}</kbd>}</button>
+  const row = (what: Press, name: string, key?: string) => <button type="button" onClick={() => { known(); void window.brimcast.press(what) }}><span>{name}</span>{key && <kbd>{key}</kbd>}</button>
   return (
     <div ref={box} className={`barbox${open ? ' open' : ''}${live ? ' to-phone' : ''}`}
       onMouseEnter={() => clearTimeout(leave.current)} onMouseLeave={later}>
-      <button type="button" className="pill" aria-expanded={open} onClick={() => setOpen(!open)}><i />{label}</button>
+      <button type="button" className="pill" aria-expanded={open} onClick={() => { known(); setOpen(!open) }}>
+        <i /><span>{label}</span>
+        <span className="more">{t.barMenu}<svg viewBox="0 0 12 8" aria-hidden><path d={open ? 'M1 7l5-5 5 5' : 'M1 1l5 5 5-5'} /></svg></span>
+      </button>
+      {tip && <div className="tip"><p>{t.barTip}</p><button type="button" onClick={known}>{t.barTipOk}</button></div>}
       {open && <div className="menu">
         {row('control', c.phase === 'on' ? (live ? t.keyPause : t.keyResume) : t.controlRetry, 'F8')}
         {s.stats && row('mode', `${t.keyMode}: ${t.modes[s.stats.mode]}`, 'F3')}

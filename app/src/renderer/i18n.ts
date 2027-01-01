@@ -74,7 +74,7 @@ const vi = {
     unknown: 'Không nối được phần điều khiển. Thử lại, nếu vẫn lỗi thì lưu nhật ký rồi báo giúp.'
   } as Record<ControlError, string>,
   controlToast: { on: 'Chuột phím: iPhone', paused: 'Chuột phím: Windows', connecting: 'Đang nối điều khiển', failed: 'Chưa điều khiển được' },
-  keyPause: 'Trả chuột phím về Windows', keyResume: 'Đưa chuột phím sang iPhone', leaveFull: 'Thoát toàn màn hình', barFocus: 'Bấm vào hình để gõ', barOpen: 'Mở cửa sổ Brimcast', showHelp: 'Hiện hướng dẫn phím', keyControl: 'Điều khiển', keyHome: 'Về Home', keyRecents: 'Đa nhiệm', keyBack: 'Quay lại',
+  keyPause: 'Trả chuột phím về Windows', keyResume: 'Đưa chuột phím sang iPhone', leaveFull: 'Thoát toàn màn hình', barFocus: 'Bấm vào hình để gõ', barOpen: 'Mở cửa sổ Brimcast', barMenu: 'Menu', barTip: 'Bấm vào đây bất cứ lúc nào để mở các nút của Brimcast.', barTipOk: 'Đã hiểu', showHelp: 'Hiện hướng dẫn phím', keyControl: 'Điều khiển', keyHome: 'Về Home', keyRecents: 'Đa nhiệm', keyBack: 'Quay lại',
   mouseRight: 'Chuột phải', mouseMiddle: 'Nút giữa', mouseSide: 'Nút hông',
   controlKeys: 'Trên cửa sổ hình: bấm, kéo, lăn chuột và gõ như trên iPhone. Chuột phải về Home, nút giữa đa nhiệm, nút hông quay lại. F1 hướng dẫn phím, F2 số liệu, F3 kiểu hình, F8 đổi chuột phím giữa iPhone và Windows, F11 toàn màn hình',
   source: 'Mã nguồn', report: 'Báo lỗi',
@@ -160,7 +160,7 @@ const en: typeof vi = {
     unknown: 'Couldn’t connect control. Try again; if it still fails, save the log and report it.'
   },
   controlToast: { on: 'Mouse and keys: iPhone', paused: 'Mouse and keys: Windows', connecting: 'Connecting control', failed: 'Can’t control yet' },
-  keyPause: 'Return mouse and keys to Windows', keyResume: 'Send mouse and keys to the iPhone', leaveFull: 'Leave full screen', barFocus: 'Click the picture to type', barOpen: 'Open the Brimcast window', showHelp: 'Show shortcuts', keyControl: 'Control', keyHome: 'Home', keyRecents: 'App switcher', keyBack: 'Back',
+  keyPause: 'Return mouse and keys to Windows', keyResume: 'Send mouse and keys to the iPhone', leaveFull: 'Leave full screen', barFocus: 'Click the picture to type', barOpen: 'Open the Brimcast window', barMenu: 'Menu', barTip: 'Click here any time to open the Brimcast buttons.', barTipOk: 'Got it', showHelp: 'Show shortcuts', keyControl: 'Control', keyHome: 'Home', keyRecents: 'App switcher', keyBack: 'Back',
   mouseRight: 'Right click', mouseMiddle: 'Middle', mouseSide: 'Side button',
   controlKeys: 'On the picture window: click, drag, scroll and type as on the iPhone. Right click goes Home, middle button opens the app switcher, side button goes back. F1 shortcut keys, F2 stats, F3 picture mode, F8 switches mouse and keys between iPhone and Windows, F11 full screen',
   source: 'Source code', report: 'Report a problem',

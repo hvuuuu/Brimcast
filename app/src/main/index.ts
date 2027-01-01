@@ -260,6 +260,7 @@ async function main(): Promise<void> {
   function press(what: Press): void {
     const s = state.settings
     if (what === 'control') toggleControl()
+    else if (what === 'tip') void apply({ barTip: false })
     else if (what === 'stats') void apply({ hud: !s.hud })
     else if (what === 'keys') { if (s.keys && state.hint) void apply({ keys: false }); else if (s.keys) { hint(Infinity); push() } else void apply({ keys: true }) }
     else if (what === 'fullscreen') void apply({ fullscreen: !s.fullscreen })
@@ -503,15 +504,22 @@ async function main(): Promise<void> {
       })
       const isOpen = (): Promise<unknown> => bar!.webContents.executeJavaScript("!!document.querySelector('.menu')")
       try {
+        // lần đầu thanh tự mở kèm lời chỉ dẫn, bấm "Đã hiểu" thì đóng và không hiện lại
+        const tip = await isOpen(); await snap(bar, 'bar-tip')
+        const ok = await bar.webContents.executeJavaScript("(()=>{const r=document.querySelector('.tip button')?.getBoundingClientRect();return r?[r.x+r.width/2,r.y+r.height/2]:null})()") as [number, number] | null
+        const f = bar.getBounds()
+        if (ok) await click(f.x + ok[0], f.y + ok[1])
+        await wait(300)
+        const tipDone = !(await isOpen()) && !state.settings.barTip
         const before = state.control.focused, b = bar.getBounds()
-        await click(b.x + b.width / 2, b.y + b.height / 2)
+        await click(b.x + b.width / 2, b.y + 14)
         const opened = await isOpen()
         await snap(bar, 'bar-open'); await wait(1500)
         const stays = await isOpen()      // con trỏ vẫn nằm trên đó thì không được tự đóng
         const at = await bar.webContents.executeJavaScript("(()=>{const r=document.querySelectorAll('.menu button')[2]?.getBoundingClientRect();return r?[r.x+r.width/2,r.y+r.height/2]:null})()") as [number, number] | null
         const o = bar.getBounds()
         if (at) await click(o.x + at[0], o.y + at[1])
-        res.bar = { shown: bar.isVisible(), before, opened, stays, pressed: state.settings.hud !== hudWas, after: state.control.focused, seen }
+        res.bar = { shown: bar.isVisible(), tip, tipDone, before, opened, stays, pressed: state.settings.hud !== hudWas, after: state.control.focused, seen }
       } catch (e) { res.bar = { error: String(e), seen } }
       Object.assign(state.control, keep); await apply({ control: false, hud: hudWas })
     }

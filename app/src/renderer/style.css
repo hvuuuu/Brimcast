@@ -112,14 +112,21 @@ kbd { min-width: 24px; padding: 1px 6px; border: 1px solid rgb(241 244 250 / .45
 .toast.low { top: 30px; }
 @media (max-width: 1379px) { .toast.low { margin-top: 30px; } }
 body.bar { overflow: hidden; }
-.barbox { width: max-content; background: rgb(11 19 34 / .78); color: #f1f4fa; border-radius: 4px; font-size: 13px; font-weight: 500; }
+.barbox { width: max-content; border: 1px solid rgb(241 244 250 / .4); background: rgb(11 19 34 / .88); color: #f1f4fa; border-radius: 4px; font-size: 13px; font-weight: 500; }
 .barbox.open { background: rgb(11 19 34 / .96); }
 .barbox button { border: 0; border-radius: 4px; color: inherit; text-align: left; }
-.pill { display: flex; align-items: center; gap: 8px; padding: 5px 14px; }
+.pill { display: flex; align-items: center; gap: 8px; padding: 5px 12px; }
+.barbox.open .pill { width: 100%; border-radius: 4px 4px 0 0; }
+.more { display: flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 10px; border-left: 1px solid rgb(241 244 250 / .4); font-weight: 600; }
+.more svg { width: 10px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tip { width: 316px; padding: 10px 14px 12px; background: #f1f4fa; color: #0b1322; }
+.tip p { margin: 0 0 8px; }
+.barbox .tip button { background: #0b1322; color: #f1f4fa; padding: 5px 14px; }
 .pill i { width: 9px; height: 9px; border-radius: 50%; background: #8e99ae; }
 .to-phone .pill i { background: #63c98d; }
-.menu { display: grid; width: 290px; padding: 4px; }
+.menu { display: grid; width: 316px; padding: 4px; }
 .menu button { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 10px; }
-.barbox button:hover { background: rgb(241 244 250 / .14); }
+.barbox button:hover { background: rgb(241 244 250 / .18); }
+.barbox .tip button:hover { background: #2a3650; }
 .phone-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
 .phone-keys button { justify-content: center; padding: 7px 4px; background: rgb(241 244 250 / .08); }

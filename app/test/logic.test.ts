@@ -97,6 +97,8 @@ describe('hình minh hoạ khớp với engine', () => {
 it('thanh nhỏ nằm trong viền đen khi cầm dọc, giữa mép trên khi hình kín màn', () => {
   expect(barPlace(st({ w: 1320, h: 2868 }), 1920, 1080, 190)).toEqual({ x: 1714, y: 16 })
   expect(barPlace(st({ w: 2868, h: 1320, stretch: true }), 1920, 1080, 190)).toEqual({ x: 865, y: 0 })
+  // viền đen hẹp hơn bảng nút thì để giữa, kẻo mở ra che mất hình
+  expect(barPlace(st({ w: 1320, h: 2868 }), 1100, 1080, 190)).toEqual({ x: 455, y: 0 })
   expect(barPlace(null, 1000, 600, 200)).toEqual({ x: 400, y: 0 })
 })
 

@@ -27,6 +27,8 @@ export interface Settings {
   youtube: boolean
   /** tự nối phần điều khiển mỗi khi iPhone chiếu */
   control: boolean
+  /** còn phải chỉ cho người dùng là thanh nhỏ trên hình bấm được */
+  barTip: boolean
   /** có bản mới thì tự cài lúc không chiếu */
   autoUpdate: boolean
 }
@@ -122,7 +124,7 @@ export interface Update {
 
 export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash' | 'log-failed'
 
-export const PRESSES = ['control', 'mode', 'stats', 'keys', 'fullscreen', 'home', 'recents', 'back', 'open'] as const
+export const PRESSES = ['control', 'mode', 'stats', 'keys', 'fullscreen', 'home', 'recents', 'back', 'open', 'tip'] as const
 export type Press = (typeof PRESSES)[number]
 
 export interface Api {
