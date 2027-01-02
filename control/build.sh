@@ -21,10 +21,11 @@ cp "$here/helper.py" "$out/"
 p313=${PYTHON313:-$(command -v python3.13 || true)}
 if [ -n "$p313" ]; then
   find "$lib" -name __pycache__ -prune -exec rm -rf {} +
-  "$p313" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$site" > /dev/null || true
+  # chỉ kèm bản đã dịch (.pyc). Mã nguồn từng gói nằm trên PyPI, đúng phiên bản trong requirements.txt
+  "$p313" -m compileall -q -b -j 0 -s "$out/python/Lib" --invalidation-mode unchecked-hash "$lib" > /dev/null
+  find "$lib" -name '*.py' ! -path "$lib/os.py" -delete
   mv "$site" "$work/site"
-  "$p313" -m compileall -q -b -j 0 --invalidation-mode unchecked-hash "$lib" > /dev/null
-  (cd "$lib" && find . -name '*.py' ! -path ./os.py -delete && zip -q -0 -r -X "$out/python/python313.zip" . -x ./os.py)
+  (cd "$lib" && zip -q -0 -r -X "$out/python/python313.zip" . -x ./os.py)
   # os.py ở lại để Python nhận ra thư mục Lib của nó
   find "$lib" -mindepth 1 ! -name os.py -delete
   mv "$work/site" "$site"
