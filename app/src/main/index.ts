@@ -263,6 +263,7 @@ async function main(): Promise<void> {
 
   let idle: NodeJS.Timeout | undefined
   let links = 0
+  let audioTold = false
   let ticks = 0
   function onEvent(e: EngineEvent): void {
     // trước dòng ghi nhật ký: phím người dùng gõ không được lưu lại
@@ -271,6 +272,8 @@ async function main(): Promise<void> {
     switch (e.ev) {
       case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; syncControl(); push(); updater.resume(); break
       case 'client': state.client = e.name; pinUsed = true; showPin(''); push(); break
+      // tắt nhận video YouTube thì iPhone chỉ gửi tiếng mà không báo gì: chỉ luôn chỗ bật. Đóng rồi thì thôi, vì có thể đang nghe nhạc
+      case 'audio': if (!state.settings.youtube && !audioTold && !state.notice) { audioTold = true; notice('audio-only') } break
       case 'pin': showPin(e.code); push(); break
       case 'connections': links = e.n; endPinSession(e.n); if (e.n === 0) { state.client = ''; push() } break
       case 'stream':
@@ -342,6 +345,7 @@ async function main(): Promise<void> {
   async function apply(patch: Partial<Settings>): Promise<void> {
     const old = state.settings
     const next = merge(old, { ...old, ...patch })
+    if (next.youtube && state.notice === 'audio-only') state.notice = null
     if (patch.preset === 'auto') next.autoTier = 0      // chọn lại Tự động là cho thử lại từ mức cao nhất
     if (next.monitor !== old.monitor) next.display = '' // chế độ màn chỉ đúng cho từng màn
     state.settings = next
@@ -484,9 +488,9 @@ async function main(): Promise<void> {
   const saveLog = (dir: string): string => {
     const name = `${NAME}-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`
     const file = join(dir, name)
-    const { preset, autoTier, modes, youtube, pin, pinEvery } = state.settings
+    const { preset, autoTier, modes, youtube, youtubeHeight, pin, pinEvery } = state.settings
     const own = state.settings.name.startsWith(NAME) ? [] : [state.settings.name]
-    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, pin, pinEvery, control: state.settings.control })],
+    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, youtubeHeight, pin, pinEvery, control: state.settings.control })],
       [hostname(), ...own, ...(state.control.phone ? [state.control.phone] : [])], ['control.log.1', 'control.log'].map((f) => join(data, 'control', f))))
     return file
   }
@@ -623,12 +627,20 @@ async function main(): Promise<void> {
     onEvent({ ev: 'pin', code: '0427' }); await wait(800); await snap(win, 'app-pin')
     res.pin = { shown: state.pin, onTop: win?.isAlwaysOnTop() ?? null, args: runningArgs.includes('\n-pin\n-reg\n'), id: state.settings.pinId, file: existsSync(pinFile) }
     showPin('')
+    // chỉ có tiếng vì đang tắt nhận video YouTube: báo, và bật lên thì engine nhận video ngay
+    const youtube = state.settings.youtube
+    await apply({ youtube: false }); await until(() => state.phase === 'waiting', 30000)
+    onEvent({ ev: 'audio' }); const told = state.notice; await wait(300); await snap(win, 'app-audio-only')
+    await apply({ youtube: true })
+    res.audioOnly = { told, after: state.notice, hls: runningArgs.split('\n').includes('-hls') }
+    await until(() => state.phase === 'waiting', 30000)
     // hỏi lại mỗi lần: bật lên là đổi địa chỉ, hết một lần kết nối lại đổi nữa
     const ids = [state.settings.pinId]
     await apply({ pinEvery: true }); ids.push(state.settings.pinId)
     await until(() => state.phase === 'waiting', 30000)
     onEvent({ ev: 'client', name: 'iPhone' } as EngineEvent); onEvent({ ev: 'connections', n: 0 }); await wait(9000); ids.push(state.settings.pinId)
     res.pinEvery = new Set(ids).size
+    await apply({ youtube })
     writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 2))
     app.quit()
   }

@@ -70,7 +70,10 @@ function Status({ s, t }: { s: State; t: Text }) {
           <p>{t.notices[s.notice]}</p>
           {s.phase === 'failed'
             ? <span className="acts"><button type="button" onClick={() => void api.saveLog()}>{t.saveLog}</button><button type="button" onClick={() => void api.reconnect()}>{t.retry}</button></span>
-            : <button type="button" onClick={() => void api.dismiss()}>{t.close}</button>}
+            : <span className="acts">
+                {s.notice === 'audio-only' && <button type="button" onClick={() => set({ youtube: true })}>{t.turnOn}</button>}
+                <button type="button" onClick={() => void api.dismiss()}>{t.close}</button>
+              </span>}
         </div>
       )}
       {s.logSaved && (
@@ -220,6 +223,11 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         </label>
         <Name key={c.name} value={c.name} label={t.name} />
         <Check on={c.youtube} set={(v) => set({ youtube: v })} label={t.youtube} hint={t.youtubeHint} />
+        {c.youtube && <div className="sub"><label className="field">{t.youtubeQuality}
+          <select value={c.youtubeHeight} onChange={(e) => set({ youtubeHeight: Number(e.target.value) as 1080 })}>
+            {[480, 720, 1080, 1440, 2160].map((h) => <option key={h} value={h}>{h === 2160 ? '4K' : `${h}p`}</option>)}
+          </select><small>{t.youtubeQualityHint}</small>
+        </label></div>}
         <Check on={c.pin} set={(v) => set({ pin: v })} label={t.pin} hint={c.pinEvery ? undefined : t.pinHint} />
         {c.pin && <div className="sub"><Check on={c.pinEvery} set={(v) => set({ pinEvery: v })} label={t.pinEvery} hint={t.pinEveryHint} /></div>}
         {c.pin && !c.pinEvery && <button type="button" className="plain forget" onClick={() => void api.forgetPins()}>{t.pinForget}</button>}

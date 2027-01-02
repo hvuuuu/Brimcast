@@ -25,6 +25,8 @@ export interface Settings {
   /** hướng dẫn phím tắt trên hình */
   keys: boolean
   youtube: boolean
+  /** độ nét video YouTube */
+  youtubeHeight: 480 | 720 | 1080 | 1440 | 2160
   /** iPhone kết nối lần đầu phải nhập mã hiện trên máy này */
   pin: boolean
   /** hỏi mã ở mọi lần kết nối, không nhớ máy đã nhập đúng */
@@ -132,7 +134,7 @@ export interface Update {
   canInstall: boolean
 }
 
-export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash' | 'log-failed'
+export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash' | 'log-failed' | 'audio-only'
 
 export const PRESSES = ['control', 'mode', 'stats', 'keys', 'fullscreen', 'home', 'recents', 'back', 'open', 'tip'] as const
 export type Press = (typeof PRESSES)[number]
