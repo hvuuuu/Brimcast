@@ -7,12 +7,13 @@ export type ControlEvent =
   | { ev: 'state'; phase: ControlPhase; step: string }
   | { ev: 'paired'; name: string | null }
   | { ev: 'failed'; code: string; detail: string }
+  | { ev: 'clipboard'; text?: string; image?: string }
 
 export interface ControlOptions { dir: string; data: string; onEvent(e: ControlEvent): void; onLog(l: string): void }
 
 /**
  * Phần điều khiển iPhone (control/helper.py), chạy bằng Python đi kèm. Bản đóng gói không có thư mục đó thì app ẩn hẳn mục Điều khiển.
- * Nói chuyện mỗi dòng một JSON. Không ghi nhật ký lệnh gửi đi: trong đó có phím người dùng gõ.
+ * Nói chuyện mỗi dòng một JSON. Không ghi nhật ký lệnh gửi đi: trong đó có phím người dùng gõ và thứ người dùng copy.
  */
 export class Control {
   private child: ChildProcessWithoutNullStreams | null = null
@@ -27,7 +28,10 @@ export class Control {
     this.child = c
     c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8')
     let rest = ''
+    let parts: string[] = []      // ảnh từ iPhone là một dòng dài nhiều MB, đừng nối và tách lại sau mỗi mẩu
     c.stdout.on('data', (d: string) => {
+      if (!d.includes('\n')) { parts.push(d); return }
+      rest += parts.join(''); parts = []
       const lines = (rest + d).split(/\r?\n/)
       rest = lines.pop() ?? ''
       for (const l of lines) {

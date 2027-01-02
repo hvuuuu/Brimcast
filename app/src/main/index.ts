@@ -2,13 +2,14 @@ import { execFile } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname, release } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, ipcMain, nativeImage, nativeTheme, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { NAME } from '../shared/brand'
 import { CONTROL_ERRORS, CONTROL_STEPS, type ControlError, type ControlStep, type Mode, type Notice, type Press, PRESSES, type Sample, type Scene, type Settings, type State } from '../shared/types'
 import { barPlace, barShown } from '../shared/geometry'
 import { LoadWatch } from './adapt'
 import { effectiveTier, liveOptions, newPinId, sessionArgs, TIERS } from './args'
+import { type Clip, ClipShare } from './clip'
 import { Control, type ControlEvent } from './control'
 import { Engine } from './engine'
 import type { EngineEvent } from './protocol'
@@ -23,6 +24,7 @@ const shotDir = process.argv.find((a) => a.startsWith('--shot='))?.slice(7)
 
 // chạy luồng chính mà không mở cửa sổ nào của app (Wine không vẽ được cửa sổ Electron)
 const noWindow = !!shotDir && process.argv.includes('--no-window')
+const HIDDEN_CLIP = 'electron application/osclipboard;format="ExcludeClipboardContentFromMonitorProcessing"'
 // lúc chụp, cửa sổ app có thể nằm dưới cửa sổ hình
 if (shotDir) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
@@ -172,13 +174,39 @@ async function main(): Promise<void> {
   let controlIdle: NodeJS.Timeout | undefined
   let controlToast: NodeJS.Timeout | undefined
   let sentControl = ''
+  let sentShare = false
+  let clipsSent = 0
+  const clips = new ClipShare({
+    async read() {
+      try {
+        // trình quản lý mật khẩu đánh dấu như vậy để không bị lưu hay gửi đi đâu
+        if (await clipboard.has(HIDDEN_CLIP)) return null
+        const text = await clipboard.readText()
+        if (text) return { text }
+        const item = (await clipboard.read()).find((x) => x.types.includes('image/png'))
+        return item ? { image: Buffer.from(await (await item.getType('image/png')).arrayBuffer()).toString('base64') } : null
+      } catch { return null }      // app khác đang giữ bộ nhớ tạm
+    },
+    async write(c) {
+      try {
+        if ('text' in c) { await clipboard.writeText(c.text); return true }
+        const img = nativeImage.createFromBuffer(Buffer.from(c.image, 'base64'))
+        if (img.isEmpty()) return false
+        await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }) })]); return true
+      } catch { return false }
+    },
+    send(c: Clip) { clipsSent++; control.send({ cmd: 'copy', ...c }) }
+  })
+  const sharing = (): boolean => { const c = state.control; return state.settings.clipboard && c.phase === 'on' && !c.paused && c.focused }
+  const shareClip = (): Promise<unknown> => sharing() ? clips.toPhone(sharing) : Promise.resolve()
   function syncControl(): void {
     const c = state.control
     if (!c.available) return
+    if (state.settings.clipboard !== sentShare) { sentShare = state.settings.clipboard; clips.forget(); control.send({ cmd: 'clipboard', on: sentShare }) }
     const mirroring = state.phase === 'streaming' && !state.demo
     if (state.settings.control && mirroring) {
       clearTimeout(controlIdle); controlIdle = undefined
-      if (c.phase === 'idle' && c.phone !== null && !c.error) { c.phase = 'connecting'; c.step = 'start'; c.paused = false; tellControl(); control.send({ cmd: 'connect' }) }
+      if (c.phase === 'idle' && c.phone !== null && !c.error) { c.phase = 'connecting'; c.step = 'start'; c.paused = false; tellControl(); control.send({ cmd: 'clipboard', on: sentShare }); control.send({ cmd: 'connect' }) }
     } else if (c.phase === 'connecting' || c.phase === 'on') {
       if (!state.settings.control) { clearTimeout(controlIdle); controlIdle = undefined; control.send({ cmd: 'disconnect' }) }
       // chuyển qua lại giữa phản chiếu và YouTube, hay kết nối lại, chỉ mất vài giây
@@ -187,6 +215,7 @@ async function main(): Promise<void> {
     // 2: chuột phím ở Windows nhưng người này có dùng điều khiển, nên phím chữ không được đổi gì trong app
     const on = c.phase === 'on' && !c.paused && mirroring ? '1' : barShown(state) ? '2' : '0'
     if (on !== sentControl) { sentControl = on; engine.send('control', on) }
+    void shareClip()
   }
   function tellControl(): void {
     clearTimeout(controlToast)
@@ -195,6 +224,12 @@ async function main(): Promise<void> {
   }
   function onControl(e: ControlEvent): void {
     const c = state.control
+    // không ghi nhật ký: đây là thứ người dùng vừa copy
+    if (e.ev === 'clipboard') {
+      if (!state.settings.clipboard) return
+      if (e.text) void clips.fromPhone({ text: e.text }); else if (e.image) void clips.fromPhone({ image: e.image })
+      return
+    }
     if (e.ev === 'paired') {
       log(`điều khiển: ${e.name === null ? 'chưa' : 'đã'} thiết lập`)
       const first = c.phase === 'setup' && e.name !== null
@@ -280,7 +315,7 @@ async function main(): Promise<void> {
         else if (e.key === 'lower') { if (state.offer) { state.notice = null; void start() } }
         else { state.demo = null; void start() }      // đóng cửa sổ hình = ngắt kết nối
         break
-      case 'focus': state.control.focused = e.on; push(); raise(); break
+      case 'focus': state.control.focused = e.on; void shareClip(); push(); raise(); break
       case 'error':
         if (e.code === 'lost') notice('lost')
         else if (e.code === 'display-mode') { state.settings.display = ''; save(settingsFile, state.settings); notice('display-mode') }
@@ -312,7 +347,8 @@ async function main(): Promise<void> {
     state.settings = next
     nativeTheme.themeSource = next.theme
     save(settingsFile, next)
-    if (next.control !== old.control) { state.control.error = null; syncControl() }
+    if (next.control !== old.control) state.control.error = null
+    if (next.control !== old.control || next.clipboard !== old.clipboard) syncControl()
     if (next.keys !== old.keys) hint(next.keys && state.phase === 'streaming' ? Infinity : 0)
     const now = state.stats?.scene
     if (now && next.modes[now] !== old.modes[now]) toast(now)
@@ -564,7 +600,23 @@ async function main(): Promise<void> {
         if (at) await click(o.x + at[0], o.y + at[1])
         res.bar = { shown: bar.isVisible(), tip, tipDone, before, opened, stays, pressed: state.settings.hud !== hudWas, after: state.control.focused, seen }
       } catch (e) { res.bar = { error: String(e), seen } }
-      Object.assign(state.control, keep); await apply({ control: false, hud: hudWas })
+      // copy dán chung, với bộ nhớ tạm thật của Windows
+      try {
+        const png = (n: number, v: number): Buffer => nativeImage.createFromBitmap(Buffer.alloc(n * n * 4, v), { width: n, height: n }).toPNG()
+        const put = (type: string, b: Buffer): Promise<void> => clipboard.write([new ClipboardItem({ [type]: new Blob([new Uint8Array(b)], { type }) })])
+        const size = async (): Promise<unknown> => { const x = (await clipboard.read()).find((i) => i.types.includes('image/png')); return x ? nativeImage.createFromBuffer(Buffer.from(await (await x.getType('image/png')).arrayBuffer())).getSize() : null }
+        // trong lúc thử, cửa sổ hình có thể tự báo mất tiêu điểm
+        const share = async (): Promise<number> => { const n = clipsSent; for (let i = 0; i < 2; i++) { state.control.focused = true; await shareClip() } return clipsSent - n }
+        await apply({ clipboard: true }); await share()
+        onControl({ ev: 'clipboard', text: 'từ iPhone ✓' }); const echo = await share(), got = await clipboard.readText()
+        await clipboard.writeText('từ Windows'); const text = await share()
+        await put('image/png', png(64, 200)); const image = await share()
+        onControl({ ev: 'clipboard', image: png(32, 90).toString('base64') }); const imageEcho = await share(), side = await size()
+        await put(HIDDEN_CLIP, Buffer.from([1])); const secret = await clipboard.has(HIDDEN_CLIP), hidden = await share()
+        state.control.paused = true; await clipboard.writeText('đang ở Windows'); const paused = await share()
+        res.clip = { got, echo, text, image, side, imageEcho, secret, hidden, paused }
+      } catch (e) { res.clip = { error: String(e) } }
+      Object.assign(state.control, keep); await apply({ control: false, clipboard: false, hud: hudWas })
     }
     state.demo = null; await apply({ pin: true }); await start()
     res.waitingAgain = await until(() => state.phase === 'waiting', 30000)

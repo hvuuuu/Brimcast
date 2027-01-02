@@ -5,10 +5,13 @@ Hình vẫn do AirPlay lo. Ở đây chỉ mở cổng dành cho lập trình vi
 qua pymobiledevice3 để gửi chạm và phím. Lần đầu cần cáp để ghép nối, sau đó đi qua wifi.
 
 Lệnh:  setup | connect | disconnect | quit, và các việc trên cửa sổ hình: touch | wheel | keys | action
-Báo lại: {"ev":"state","phase":"idle|setup|connecting|on","step":..}, {"ev":"paired","name":..}, {"ev":"failed","code":..,"detail":..}
+       clipboard {on}: copy dán chung với iPhone; copy {text | image}: đặt vào bộ nhớ tạm của iPhone (image là PNG, base64)
+Báo lại: {"ev":"state","phase":"idle|setup|connecting|on","step":..}, {"ev":"paired","name":..}, {"ev":"failed","code":..,"detail":..},
+          {"ev":"clipboard","text":..} hoặc {"ev":"clipboard","image":..} khi iPhone vừa copy
 """
 import argparse
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -251,6 +254,57 @@ class Hands:
             self.put("/key", {"usages": []})
 
 
+class Board:
+    """Bộ nhớ tạm dùng chung với iPhone. Không ghi nội dung vào nhật ký."""
+
+    LIMIT = 16 * 1024 * 1024
+
+    def __init__(self, rsd, emit) -> None:
+        from pymobiledevice3.remote.core_device.pasteboard_service import PasteboardMonitor
+
+        self.emit = emit
+        self.monitor = PasteboardMonitor(rsd, self.changed)
+        self.next: dict | None = None
+        self.sending: asyncio.Task | None = None
+
+    async def start(self) -> None:
+        await self.monitor.start()
+
+    def changed(self, content) -> None:
+        if content.text:
+            if len(content.text) <= self.LIMIT:
+                self.emit({"ev": "clipboard", "text": content.text})
+        elif content.image and content.image_uti in ("public.png", "public.jpeg"):
+            if len(content.image) <= self.LIMIT:
+                self.emit({"ev": "clipboard", "image": base64.b64encode(content.image).decode()})
+        else:
+            log.info("clipboard: %s not supported", content.image_uti)
+
+    def copy(self, m: dict) -> None:
+        """Copy liền mấy lần thì chỉ gửi lần cuối."""
+        self.next = m
+        if not self.sending or self.sending.done():
+            self.sending = asyncio.create_task(self.flush())
+
+    async def flush(self) -> None:
+        while self.next:
+            m, self.next = self.next, None
+            try:
+                if m.get("text"):
+                    await self.monitor.set_text(m["text"])
+                elif m.get("image"):
+                    await self.monitor.set_image(base64.b64decode(m["image"]), timeout=15)
+            except Exception as exc:
+                log.warning("clipboard: send failed: %s", type(exc).__name__)
+
+    async def stop(self) -> None:
+        if self.sending:
+            self.sending.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.sending
+        await self.monitor.stop()
+
+
 _server_class = None
 
 
@@ -322,6 +376,8 @@ class Helper:
         self.task: asyncio.Task | None = None
         self.hands: Hands | None = None
         self.phase = "idle"
+        self.share = False  # copy dán chung
+        self.board: Board | None = None
 
     def load(self) -> dict:
         # bản thử đầu tiên lưu ở chỗ khác; dùng lại để khỏi cắm cáp lần nữa
@@ -347,6 +403,11 @@ class Helper:
         if cmd in ("touch", "wheel", "keys", "action"):
             if self.hands:
                 self.hands.handle(m)
+        elif cmd == "clipboard":
+            self.share = bool(m.get("on"))
+        elif cmd == "copy":
+            if self.board and self.share:
+                self.board.copy(m)
         elif cmd == "setup":
             await self.begin("setup", self.setup)
         elif cmd == "connect":
@@ -467,6 +528,19 @@ class Helper:
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(tunnel.aclose(), 8)
 
+    async def sync_board(self, rsd) -> None:
+        if self.share and not self.board:
+            self.board = Board(rsd, self.emit)
+            await self.board.start()
+        elif not self.share:
+            await self.drop_board()
+
+    async def drop_board(self) -> None:
+        board, self.board = self.board, None
+        if board:
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(board.stop(), 3)
+
     async def control(self, rsd) -> None:
         server = server_class()(rsd, bind="127.0.0.1", http_port=free_port(), audio_default_on=False)
         serving = asyncio.create_task(server.serve())
@@ -482,14 +556,18 @@ class Helper:
                 if self.phase != "on":
                     if server._stream_started_t and server._last_packet_t > server._stream_started_t:
                         self.hands = hands
+                        await self.sync_board(rsd)
                         self.say("on")
                     elif time.monotonic() - began > 40:
                         raise Problem("timeout", "no stream")
                 elif server.stuck():
                     raise Problem("lost", "stream silent")
+                else:
+                    await self.sync_board(rsd)
         finally:
             self.hands = None
             hands.release()
+            await self.drop_board()
             with contextlib.suppress(Exception):  # gửi nốt lệnh nhả tay
                 async with asyncio.timeout(1):
                     while (hands.queue or hands.sending) and not sending.done():

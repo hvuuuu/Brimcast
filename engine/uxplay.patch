@@ -13,39 +13,6 @@ index 4fafab4..503410c 100644
  if (DBUS_FOUND)
        target_link_libraries( uxplay ${DBUS_LIBRARY})
  endif()
-diff --git a/lib/dnssd.c b/lib/dnssd.c
-index a523e13..55cee5d 100644
---- a/lib/dnssd.c
-+++ b/lib/dnssd.c
-@@ -47,6 +47,11 @@ dnssd_unregister(dnssd_t *dnssd)
-     }
- }
- 
-+int km_pin_look(void) {
-+    const char *v = getenv("KM_PIN_LOOK");
-+    return v ? atoi(v) & 3 : 3;
-+}
-+
- dnssd_t *
- dnssd_init(const char* name, int name_len, const char* hw_addr, int hw_addr_len, unsigned char pin_pw, int *error)
- {
-diff --git a/lib/dnssd.h b/lib/dnssd.h
-index 8cdcaa0..27efde0 100644
---- a/lib/dnssd.h
-+++ b/lib/dnssd.h
-@@ -60,6 +60,12 @@ void dnssd_private_unregister(void *dnssd_private);
- void dnssd_error_text(int *error, const char *appname);
- void dnssd_unregister(dnssd_t *dnssd);
- 
-+/* Brimcast: cách báo cho iPhone là cần mã PIN, quyết định iPhone hiện ô nhập số hay ô mật khẩu.
-+ * Cờ trạng thái 0x8 là "cần mã hiện trên màn", 0x80 là "cần mật khẩu"; pw=true cũng có nghĩa là cần mật khẩu. */
-+#define KM_PIN_PW 1       /* pw=true */
-+#define KM_PIN_TYPED 2    /* cờ 0x80, và không báo 0x8 ở _airplay lẫn /info (như UxPlay gốc) */
-+DNSSD_API int km_pin_look(void);
-+
- DNSSD_API dnssd_t *dnssd_init(const char *name, int name_len, const char *hw_addr, int hw_addr_len, unsigned char pin_pw, int *error);
- 
- DNSSD_API int dnssd_register_raop(dnssd_t *dnssd, unsigned short port);
 diff --git a/lib/http_handlers.h b/lib/http_handlers.h
 index 1eb3687..de5d6a3 100644
 --- a/lib/http_handlers.h
@@ -64,28 +31,29 @@ index 1eb3687..de5d6a3 100644
              create_media_data_store(airplay_video, uri_list, num_uri);
              free (uri_list);
 diff --git a/lib/mdnsd/dnssd_mdnsd.c b/lib/mdnsd/dnssd_mdnsd.c
-index 2bf4175..b701de6 100644
+index 2bf4175..cd8ab11 100644
 --- a/lib/mdnsd/dnssd_mdnsd.c
 +++ b/lib/mdnsd/dnssd_mdnsd.c
-@@ -105,8 +105,8 @@ static int dnssd_build_raop_txt(dnssd_t *dnssd_public)
+@@ -105,8 +105,9 @@ static int dnssd_build_raop_txt(dnssd_t *dnssd_public)
  
      switch (dnssd_public->pin_pw) {
      case 1:
 -        pw = "true";
 -        sf = "0x8c";
-+        pw = km_pin_look() & KM_PIN_PW ? "true" : "false";
-+        sf = km_pin_look() & KM_PIN_TYPED ? "0x8c" : "0xc";
++        /* Brimcast: chỉ báo 0x8 "cần mã hiện trên màn"; thêm pw=true hay 0x80 "cần mật khẩu" thì iPhone hiện bàn phím chữ */
++        pw = "false";
++        sf = "0xc";
          break;
      case 2:
      case 3:
-@@ -159,8 +159,8 @@ static int dnssd_build_airplay_txt(dnssd_t *dnssd_public)
+@@ -159,8 +160,8 @@ static int dnssd_build_airplay_txt(dnssd_t *dnssd_public)
  
      return mdnsd_txt_add(&dnssd->airplay_record, "deviceid", device_id) ||
             mdnsd_txt_add(&dnssd->airplay_record, "features", features) ||
 -           mdnsd_txt_add(&dnssd->airplay_record, "pw", dnssd_public->pin_pw ? "true" : "false") ||
 -           mdnsd_txt_add(&dnssd->airplay_record, "flags", "0x4") ||
-+           mdnsd_txt_add(&dnssd->airplay_record, "pw", dnssd_public->pin_pw > 1 || (dnssd_public->pin_pw && km_pin_look() & KM_PIN_PW) ? "true" : "false") ||
-+           mdnsd_txt_add(&dnssd->airplay_record, "flags", dnssd_public->pin_pw == 1 && !(km_pin_look() & KM_PIN_TYPED) ? "0xc" : "0x4") ||
++           mdnsd_txt_add(&dnssd->airplay_record, "pw", dnssd_public->pin_pw > 1 ? "true" : "false") ||
++           mdnsd_txt_add(&dnssd->airplay_record, "flags", dnssd_public->pin_pw == 1 ? "0xc" : "0x4") ||
             mdnsd_txt_add(&dnssd->airplay_record, "model", GLOBAL_MODEL) ||
             mdnsd_txt_add(&dnssd->airplay_record, "pk", dnssd_public->pk) ||
             mdnsd_txt_add(&dnssd->airplay_record, "pi", AIRPLAY_PI) ||
@@ -211,7 +179,7 @@ index 451d5ac..696bda5 100644
      raop->current_video = -1;
      /* reset video without deleting raop->airplay_video */
 diff --git a/lib/raop_handlers.h b/lib/raop_handlers.h
-index c9a8d5e..fa007f7 100644
+index c9a8d5e..27ff8ee 100644
 --- a/lib/raop_handlers.h
 +++ b/lib/raop_handlers.h
 @@ -145,7 +145,7 @@ raop_handler_info(raop_conn_t *conn,
@@ -219,7 +187,7 @@ index c9a8d5e..fa007f7 100644
      plist_dict_set_item(res_node, "vv", vv_node);
  
 -    plist_t status_flags_node = plist_new_uint(68);
-+    plist_t status_flags_node = plist_new_uint(raop->use_pin && !(km_pin_look() & KM_PIN_TYPED) ? 68 | 8 : 68);
++    plist_t status_flags_node = plist_new_uint(raop->use_pin ? 68 | 8 : 68);
      plist_dict_set_item(res_node, "statusFlags", status_flags_node);
  
      plist_t keep_alive_low_power_node = plist_new_bool(1);

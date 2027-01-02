@@ -33,6 +33,8 @@ export interface Settings {
   pinId: string
   /** tự nối phần điều khiển mỗi khi iPhone chiếu */
   control: boolean
+  /** copy dán chung với iPhone lúc đang điều khiển */
+  clipboard: boolean
   /** còn phải chỉ cho người dùng là thanh nhỏ trên hình bấm được */
   barTip: boolean
   /** có bản mới thì tự cài lúc không chiếu */
