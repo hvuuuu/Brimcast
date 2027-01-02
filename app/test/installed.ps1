@@ -40,7 +40,7 @@ if ($r.scenes.scene -ne 'game' -or $r.scenes.mode -ne 'fit' -or $r.scenes.saved.
 Write-Host "ma PIN: $($r.pin | ConvertTo-Json -Compress)"
 if ($r.pin.shown -ne '0427' -or !$r.pin.onTop -or !$r.pin.args -or !$r.pin.file -or $r.pin.id -notmatch '^[0-9A-F]{2}(:[0-9A-F]{2}){5}$') { throw 'ma PIN sai' }
 $rep = Get-Content (Get-ChildItem "$out/Brimcast-log-*.txt" | Select-Object -First 1) -Raw -Encoding utf8
-if ($rep -notmatch 'engine' -or $rep -match [regex]::Escape($env:COMPUTERNAME)) { throw 'nhat ky thieu hoac con lo ten may' }
+if ($rep -notmatch 'engine' -or $rep -match [regex]::Escape($env:COMPUTERNAME) -or $rep -notmatch 'brimcast thử <' -or $rep -match '001A2B3C') { throw 'nhat ky thieu hoac con lo ten may' }
 Start-Sleep 2
 if (Get-Process brimcast-engine -ErrorAction SilentlyContinue) { throw 'engine con chay sau khi dong app' }
 

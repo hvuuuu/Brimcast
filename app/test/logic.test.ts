@@ -6,7 +6,7 @@ import { LoadWatch } from '../src/main/adapt'
 import { cleanName, effectiveTier, newPinId, qualityFor, sessionArgs } from '../src/main/args'
 import { Control, type ControlEvent } from '../src/main/control'
 import { dataDir, storeDir } from '../src/main/migrate'
-import { redact } from '../src/main/report'
+import { buildReport, redact } from '../src/main/report'
 import { type EngineEvent, LineReader } from '../src/main/protocol'
 import { defaults, merge } from '../src/main/settings'
 import { rates, sizeLabel, sizes, withSize } from '../src/shared/display'
@@ -88,6 +88,21 @@ it('nhật ký gửi đi không còn thông tin riêng, vẫn đọc được l�
   ].join('\n'), ['MAY-AN'])
   for (const s of ['của', 'Nguyen', '192.168', 'fe80', 'A1:B2', 'id=abc', '1.2.3.4', 'MAY-AN', '0123456789abcdef', '366B', '12AB', 'q83v', 'eJA=']) expect(t).not.toContain(s)
   for (const s of ['07:11:44.123 engine exit -1073741819', 'iPhone17,2', 'r3.googlevideo.com', 'x.dll']) expect(t).toContain(s)
+})
+
+it('báo lỗi gom cả nhật ký điều khiển, không lộ mã máy iPhone', () => {
+  const d = mkdtempSync(join(tmpdir(), 'km-')), log = join(d, 'brimcast.log'), c = ['control.log.1', 'control.log'].map((f) => join(d, f))
+  writeFileSync(log, 'engine exit 0\n')
+  expect(buildReport(log, [], [], c)).not.toContain('Control')
+  writeFileSync(c[0]!, '2027-01-01 10:00:00,123 WARNING brimcast /hid -> 500 cũ\n')
+  writeFileSync(c[1]!, [
+    '2027-01-02 10:11:12,345 INFO brimcast iOS 27.0, iPhone17,2', 'udid 00008140-001A2B3C4D5E6F78 UUID 6F1C2D3E-1111-4222-8333-ABCDEF012345', "{'UniqueChipID': 7463920184736291, 'SerialNumber': 'F2LXK0ABCD'}",
+    'connect iPhone-cua-An.local. fe80::1c2d:3e4f:aabb:1%12', 'mất kết nối với iPhone của An', '  File "C:\\Users\\An Nguyen\\x.py", line 42, in connect', 'ConnectionTerminatedError: gone'
+  ].join('\n'))
+  const t = buildReport(log, [], ['iPhone của An'], c)
+  for (const s of ['001A2B3C', 'ABCDEF01', '7463920', 'F2LXK0', 'cua-An', 'fe80', 'của An', 'Nguyen']) expect(t).not.toContain(s)
+  for (const s of ['engine exit 0', '2027-01-02 10:11:12,345 INFO brimcast iOS 27.0, iPhone17,2', 'line 42, in connect', 'ConnectionTerminatedError: gone']) expect(t).toContain(s)
+  expect(t.indexOf('500 cũ')).toBeGreaterThan(0); expect(t.indexOf('500 cũ')).toBeLessThan(t.indexOf('iOS 27.0'))
 })
 
 describe('hình minh hoạ khớp với engine', () => {

@@ -46,7 +46,7 @@ Trên hình: bấm, kéo, lăn chuột và gõ như trên iPhone. Chuột phải
 
 **Mã PIN.** Ở mạng dùng chung, bật **Hỏi mã PIN khi kết nối** trong **Tuỳ chọn khác**: iPhone kết nối lần đầu phải nhập mã hiện trên máy tính, những lần sau thì không. Muốn mọi iPhone nhập lại thì bấm **Bắt mọi iPhone nhập lại mã**.
 
-**Báo lỗi** lưu nhật ký vào thư mục Tải xuống, đã lọc tên máy, tên iPhone và địa chỉ mạng. App không tự gửi gì đi.
+**Báo lỗi** lưu nhật ký vào thư mục Tải xuống, gồm cả phần điều khiển iPhone, đã lọc tên máy, tên iPhone, mã máy và địa chỉ mạng. App không tự gửi gì đi.
 
 ## Giới hạn
 

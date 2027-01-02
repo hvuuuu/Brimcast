@@ -19,7 +19,7 @@ Brimcast is a free, open source Windows app that shows your iPhone screen on you
 - **iPhone control.** Setting it up, and connecting after the iPhone restarts, may download Apple's developer tools from GitHub and ask Apple's servers to approve them for your iPhone. That request contains the iPhone's chip and device identifiers.
 - **Links you open.** "Source code" and "Report a problem" open GitHub in your browser, and "Get Apple Devices" opens Apple's site. The report page is filled in with the app version and the Windows version, and nothing is sent until you submit it.
 
-**Saving a log.** "Save log" writes a copy to your Downloads folder with the PC name, iPhone name and network addresses removed. It is only shared if you attach it to a report yourself.
+**Saving a log.** "Save log" writes a copy to your Downloads folder including the iPhone control log if you used it, with the PC name, iPhone name, device identifiers and network addresses removed. It is only shared if you attach it to a report yourself.
 
 **Deleting your data.** Uninstalling the Microsoft Store version removes its settings and log. For the GitHub version, also delete the folder `%APPDATA%\Brimcast`, and `.pymobiledevice3` in your user folder if you used iPhone control.
 
@@ -46,7 +46,7 @@ Brimcast là app Windows miễn phí, mã nguồn mở, đưa màn hình iPhone 
 - **Điều khiển iPhone.** Lúc thiết lập, và lúc nối lại sau khi iPhone khởi động lại, app có thể tải công cụ cho lập trình viên của Apple từ GitHub và nhờ máy chủ của Apple duyệt cho iPhone của bạn. Yêu cầu đó có mã chip và mã máy của iPhone.
 - **Liên kết bạn mở.** "Mã nguồn" và "Báo lỗi" mở GitHub trong trình duyệt, "Tải Apple Devices" mở trang của Apple. Trang báo lỗi điền sẵn phiên bản app và phiên bản Windows, bạn bấm gửi thì mới gửi.
 
-**Lưu nhật ký.** Nút "Lưu nhật ký" ghi một bản vào thư mục Tải xuống, đã bỏ tên máy, tên iPhone và địa chỉ mạng. Chỉ khi bạn tự đính kèm vào báo lỗi thì người khác mới thấy.
+**Lưu nhật ký.** Nút "Lưu nhật ký" ghi một bản vào thư mục Tải xuống, gồm cả nhật ký điều khiển iPhone nếu bạn từng dùng, đã bỏ tên máy, tên iPhone, mã máy và địa chỉ mạng. Chỉ khi bạn tự đính kèm vào báo lỗi thì người khác mới thấy.
 
 **Xoá dữ liệu.** Gỡ bản Microsoft Store là xoá luôn cài đặt và nhật ký. Với bản GitHub, xoá thêm thư mục `%APPDATA%\Brimcast`, và `.pymobiledevice3` trong thư mục người dùng nếu từng dùng điều khiển iPhone.
 
