@@ -50,6 +50,7 @@ for pick, want in ((1080, "H.264 1080p"), (720, "VP9 720p"), (2160, "VP9 1440p")
     y.cmd("POST", "/action", bp({"type": "playlistRemove", "params": {"item": {"uuid": y.uuid}}})); y.rate(1)
     y.cmd("POST", "/action", bp({"type": "playlistInsert", "params": {"item": {"uuid": y.uuid, "Content-Location": "mlhls://localhost/x/master.m3u8", "Start-Position-Seconds": 14.0, "clientProcName": "YouTube"}}})); y.scrub(14)
     check(*steady("go ra roi dua lai"))
+    bad = sum("playlist  not found" in l for l in log); check(not bad, f"khong hoi playlist da xoa: {bad} lan")
     names = {n for n in V if any(f"media_playlist /{n}/" in l for l in log)}
     check(len(names) == 1, f"chi dung mot muc: {names}"); check(any(f"using {want}" in l for l in log), f"chon {want}")
     if "LOG" in os.environ: open(f"{os.environ['LOG']}.{pick}", "w").write("\n".join(log))
