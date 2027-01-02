@@ -74,7 +74,7 @@ it('file cài đặt hỏng không làm sai kiểu', () => {
 it('độ nét YouTube: đổi ngay không cần khởi động lại engine, giá trị lạ thì bỏ', () => {
   const s = merge(defaults('vi'), { youtubeHeight: 1440 })
   expect(liveOptions(s)).toContainEqual(['youtube-height', '1440']); expect(sessionArgs(s, mon(1080))).toEqual(sessionArgs(defaults('vi'), mon(1080)))
-  expect(merge(s, { youtubeHeight: 999 }).youtubeHeight).toBe(1440); expect(defaults('vi').youtubeHeight).toBe(0)
+  expect(merge(s, { youtubeHeight: 999 }).youtubeHeight).toBe(1440); expect(defaults('vi').youtubeHeight).toBe(1080)
 })
 
 it('mã PIN: chỉ bật khi có đủ địa chỉ và danh sách máy đã ghép', () => {

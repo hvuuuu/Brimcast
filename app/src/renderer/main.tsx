@@ -224,8 +224,8 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         <Name key={c.name} value={c.name} label={t.name} />
         <Check on={c.youtube} set={(v) => set({ youtube: v })} label={t.youtube} hint={t.youtubeHint} />
         {c.youtube && <div className="sub"><label className="field">{t.youtubeQuality}
-          <select value={c.youtubeHeight} onChange={(e) => set({ youtubeHeight: Number(e.target.value) as 0 })}>
-            {[0, 720, 1080, 1440, 2160].map((h) => <option key={h} value={h}>{h === 0 ? t.youtubeAuto : h === 2160 ? '4K' : `${h}p`}</option>)}
+          <select value={c.youtubeHeight} onChange={(e) => set({ youtubeHeight: Number(e.target.value) as 1080 })}>
+            {[480, 720, 1080, 1440, 2160].map((h) => <option key={h} value={h}>{h === 2160 ? '4K' : `${h}p`}</option>)}
           </select><small>{t.youtubeQualityHint}</small>
         </label></div>}
         <Check on={c.pin} set={(v) => set({ pin: v })} label={t.pin} hint={c.pinEvery ? undefined : t.pinHint} />

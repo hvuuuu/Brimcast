@@ -6,7 +6,7 @@ export function defaults(lang: Lang): Settings {
   return {
     lang, theme: 'system', name: NAME, modes: { video: 'auto', game: 'auto', portrait: 'auto' }, preset: 'auto', autoTier: 0,
     custom: { height: 1080, fps: 60, lowLatency: false },
-    monitor: '', display: '', fullscreen: true, onTop: false, hud: false, keys: true, youtube: true, youtubeHeight: 0, pin: false, pinEvery: false, pinId: '', autoUpdate: false, control: false, clipboard: false, barTip: true
+    monitor: '', display: '', fullscreen: true, onTop: false, hud: false, keys: true, youtube: true, youtubeHeight: 1080, pin: false, pinEvery: false, pinId: '', autoUpdate: false, control: false, clipboard: false, barTip: true
   }
 }
 
@@ -30,7 +30,7 @@ export function merge(base: Settings, raw: unknown): Settings {
   if (typeof r.monitor === 'string' && /^(\\\\\.\\DISPLAY\d+)?$/.test(r.monitor)) out.monitor = r.monitor
   if (typeof r.display === 'string' && /^(\d{3,5}x\d{3,5}@\d{2,3})?$/.test(r.display)) out.display = r.display
   for (const k of ['fullscreen', 'onTop', 'hud', 'keys', 'youtube', 'pin', 'pinEvery', 'autoUpdate', 'control', 'clipboard', 'barTip'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean
-  out.youtubeHeight = oneOf(r.youtubeHeight, [0, 720, 1080, 1440, 2160] as const, base.youtubeHeight)
+  out.youtubeHeight = oneOf(r.youtubeHeight, [480, 720, 1080, 1440, 2160] as const, base.youtubeHeight)
   if (typeof r.pinId === 'string' && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(r.pinId)) out.pinId = r.pinId
   if (r.custom && typeof r.custom === 'object') {
     const c = r.custom as Record<string, unknown>

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Phát thẳng kiểu YouTube qua mạng chậm: có cả H.264 lẫn VP9, trình phát phải hạ cỡ hình mà hình vẫn chạy.
-Dùng: codec_check.py <lệnh chạy engine...> ; cần ffmpeg có libvpx. MBPS: tốc độ mạng giả, mặc định 6."""
+"""Phát thẳng kiểu YouTube qua mạng chậm: có cả H.264 lẫn VP9, engine phải giữ đúng một mức, và mở lại được clip ở giữa.
+Dùng: codec_check.py <lệnh chạy engine...> ; cần ffmpeg có libvpx. MBPS: tốc độ mạng giả, mặc định 25."""
 import functools, http.server, json, os, pathlib, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_iphone import YouTube
-D = pathlib.Path(tempfile.mkdtemp()); MBPS = float(os.environ.get("MBPS", 6)); SEC = 30
+from fake_iphone import YouTube, bp
+D = pathlib.Path(tempfile.mkdtemp()); MBPS = float(os.environ.get("MBPS", 25)); SEC = 45
 # tên: (kiểu nén trong playlist, rộng, cao, kb/giây, tham số ffmpeg)
 AVC, VP9 = ["libx264", "-preset", "ultrafast", "-sc_threshold", "0"], ["libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1"]
 V = {"avc480": ("avc1.4d401f", 854, 480, 1000, AVC), "avc1080": ("avc1.640028", 1920, 1080, 4000, AVC),
@@ -29,9 +29,9 @@ class Mixed(YouTube):
         d = url.split("/")[-2]; base = f"{self.web}/{d}"
         return "".join((f"{base}/{l}" if l and l[0] != "#" else l.replace('URI="', f'URI="{base}/')) + "\n" for l in (D / d / "p.m3u8").read_text().splitlines())
 fails = []
-for size, pick, want in (("3840x2160@60", 0, "VP9 up to 1440p"), ("1920x1080@60", 0, "H.264 up to 1080p"), ("3840x2160@60", 1080, "H.264 1080p"), ("1920x1080@60", 720, "VP9 720p")):
+for pick, want in ((1080, "H.264 1080p"), (720, "VP9 720p"), (2160, "VP9 1440p")):
     ev, log = [], []
-    e = subprocess.Popen([*sys.argv[1:], "-km", "-n", "Brimcast", "-nh", "-hls", "-reset", "0", "-s", size, "-kmo", "youtube-height", str(pick)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    e = subprocess.Popen([*sys.argv[1:], "-km", "-n", "Brimcast", "-nh", "-hls", "-reset", "0", "-s", "3840x2160@60", "-kmo", "youtube-height", str(pick)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     def read():
         for b in e.stdout:
             l = b.decode("utf-8", "replace").rstrip(); log.append(l)
@@ -40,11 +40,18 @@ for size, pick, want in (("3840x2160@60", 0, "VP9 up to 1440p"), ("1920x1080@60"
     for _ in range(300):
         if any(x["ev"] == "ready" for x in ev): break
         time.sleep(.1)
-    y = Mixed(type("P", (), {"host": "127.0.0.1", "port": next(x["port"] for x in ev if x["ev"] == "ready")}), D, f"http://127.0.0.1:{web.server_port}")
-    time.sleep(12); seen = len(ev); time.sleep(12)
-    st = [x["shown"] for x in ev[seen:] if x["ev"] == "stats"]; names = [n for n in V if any(f"media_playlist /{n}/" in l for l in log)]
-    for ok, msg in ((len(st) > 8 and min(st) > 20, f"{size}, chon {pick or 'tu dong'}: hinh chay deu qua mang {MBPS:.0f} Mb/s, it nhat {min(st, default=0):.0f} khung/giay"),
-                    (names and len({V[n][4][0] for n in names}) == 1 and (not pick or len(names) == 1), f"chi dung mot kieu nen: {names}"), (any(f"using {want}" in l for l in log), f"chon {want}")):
-        print(("  dat  " if ok else "  LOI  ") + msg, flush=True); ok or fails.append(msg)
+    y = Mixed(type("P", (), {"host": "127.0.0.1", "port": next(x["port"] for x in ev if x["ev"] == "ready")}), D, f"http://127.0.0.1:{web.server_port}", start=9.0)
+    def steady(what):
+        time.sleep(8); seen = len(ev); time.sleep(7); st = [x["shown"] for x in ev[seen:] if x["ev"] == "stats"]
+        return len(st) > 4 and min(st) > 20, f"{pick}p, {what}: it nhat {min(st, default=0):.0f} khung/giay"
+    def check(ok, msg): print(("  dat  " if ok else "  LOI  ") + msg, flush=True); ok or fails.append(msg)
+    check(*steady("mo o giay 9"))
+    # iPhone thật có lúc gỡ clip rồi đưa lại chính clip đó, kèm lệnh tua, mà không ngắt kết nối
+    y.cmd("POST", "/action", bp({"type": "playlistRemove", "params": {"item": {"uuid": y.uuid}}})); y.rate(1)
+    y.cmd("POST", "/action", bp({"type": "playlistInsert", "params": {"item": {"uuid": y.uuid, "Content-Location": "mlhls://localhost/x/master.m3u8", "Start-Position-Seconds": 14.0, "clientProcName": "YouTube"}}})); y.scrub(14)
+    check(*steady("go ra roi dua lai"))
+    names = {n for n in V if any(f"media_playlist /{n}/" in l for l in log)}
+    check(len(names) == 1, f"chi dung mot muc: {names}"); check(any(f"using {want}" in l for l in log), f"chon {want}")
+    if "LOG" in os.environ: open(f"{os.environ['LOG']}.{pick}", "w").write("\n".join(log))
     e.kill(); e.wait()
 print(f"{len(fails)} loi"); sys.exit(bool(fails))

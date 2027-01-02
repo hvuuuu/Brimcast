@@ -25,8 +25,8 @@ export interface Settings {
   /** hướng dẫn phím tắt trên hình */
   keys: boolean
   youtube: boolean
-  /** độ nét cố định của video YouTube, 0 là tự động theo mạng */
-  youtubeHeight: 0 | 720 | 1080 | 1440 | 2160
+  /** độ nét video YouTube */
+  youtubeHeight: 480 | 720 | 1080 | 1440 | 2160
   /** iPhone kết nối lần đầu phải nhập mã hiện trên máy này */
   pin: boolean
   /** hỏi mã ở mọi lần kết nối, không nhớ máy đã nhập đúng */
