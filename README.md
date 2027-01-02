@@ -31,7 +31,7 @@ It is free and open source, with no ads and no account, and there is no app to i
 - **Control from the PC.** Click, swipe, scroll and type on the iPhone with your mouse and keyboard, over wifi. Optional, see [below](#control-the-iphone).
 - **YouTube without mirroring.** Tap AirPlay in the YouTube app and the PC loads the video itself.
 - **Works with your monitor.** Choose the screen and its display mode. Your original mode comes back afterwards.
-- **Asks for a PIN, if you want.** With the option on, an iPhone enters the code shown on the PC the first time it connects. Handy on a shared network.
+- **Asks for a PIN, if you want.** With the option on, an iPhone enters the code shown on the PC the first time it connects, or every time if you prefer. Handy on a shared network.
 - **Updates itself.** New versions download in the background and install in place, with your settings kept.
 - **English and Vietnamese**, in light and dark.
 

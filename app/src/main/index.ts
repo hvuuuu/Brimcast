@@ -101,14 +101,22 @@ async function main(): Promise<void> {
   /* ---------- mã PIN ---------- */
   const pinFile = join(data, 'pin-devices.txt')
   /** Mất danh sách máy đã ghép thì phải đổi địa chỉ, kẻo iPhone tưởng đã ghép rồi nên không hỏi mã mà vẫn bị từ chối. */
-  function preparePin(): void {
+  function preparePin(renew = false): void {
     const s = state.settings
-    if (!s.pin || (s.pinId && existsSync(pinFile))) return
+    if (!s.pin || (!renew && s.pinId && existsSync(pinFile))) return
     s.pinId = newPinId()
     try { writeFileSync(pinFile, '') } catch (e) { log(`không tạo được danh sách mã PIN: ${e}`) }
     save(settingsFile, s)
   }
   const engineArgs = (): string[] => { preparePin(); return sessionArgs(state.settings, monitor(), pinFile) }
+  /* Hỏi lại mỗi lần: hết một lần kết nối thì mở lại engine với địa chỉ mới, nên iPhone nào cũng thành máy chưa ghép.
+   * Chờ vài giây vì chuyển qua lại giữa phản chiếu và YouTube cũng ngắt hết kết nối trong chốc lát. */
+  let pinUsed = false
+  let pinEnd: NodeJS.Timeout | undefined
+  function endPinSession(n: number): void {
+    clearTimeout(pinEnd)
+    if (n === 0 && pinUsed && state.settings.pin && state.settings.pinEvery && !state.demo) pinEnd = setTimeout(() => void start(), 8000)
+  }
   let pinTimer: NodeJS.Timeout | undefined
   /** iPhone đang chờ nhập mã: đưa cửa sổ lên trên cùng mà không cướp bàn phím của app đang dùng. */
   function showPin(code: string): void {
@@ -124,6 +132,8 @@ async function main(): Promise<void> {
     video = null; links = 0; clearTimeout(idle)
     Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false }); offer(null); hint(0); toast(null); showPin('')
     push()
+    clearTimeout(pinEnd); pinUsed = false
+    if (state.settings.pinEvery) preparePin(true)
     const args = engineArgs()
     runningArgs = args.join('\n')
     if (state.demo) args.push('-kmo', 'demo', samplePath(state.demo), '-as', '0')
@@ -260,9 +270,9 @@ async function main(): Promise<void> {
     if (e.ev !== 'stats') log(`@ ${JSON.stringify(e.ev === 'pin' ? { ev: e.ev } : e)}`)
     switch (e.ev) {
       case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; syncControl(); push(); updater.resume(); break
-      case 'client': state.client = e.name; showPin(''); push(); break
+      case 'client': state.client = e.name; pinUsed = true; showPin(''); push(); break
       case 'pin': showPin(e.code); push(); break
-      case 'connections': links = e.n; if (e.n === 0) { state.client = ''; push() } break
+      case 'connections': links = e.n; endPinSession(e.n); if (e.n === 0) { state.client = ''; push() } break
       case 'stream':
         clearTimeout(idle)
         if (e.on) { showPin(''); if (state.phase !== 'streaming') hint(10000); state.phase = 'streaming'; crashes = 0; watch.reset(); state.notice = null; if (state.control.phase === 'idle') state.control.error = null; syncControl(); push() }
@@ -344,7 +354,9 @@ async function main(): Promise<void> {
     if (now && next.modes[now] !== old.modes[now]) toast(now)
     const before = liveOptions(old)
     liveOptions(next).forEach(([k, v], i) => { if (v !== before[i]![1]) engine.send(k, v) })
-    if (engineArgs().join('\n') !== runningArgs) {
+    // vừa chọn hỏi lại mỗi lần: máy đã nhớ từ trước cũng phải nhập lại; đang chiếu thì đợi hết lần này
+    const renew = next.pin && next.pinEvery && !old.pinEvery && state.phase !== 'streaming'
+    if (renew || engineArgs().join('\n') !== runningArgs) {
       if (state.phase === 'streaming' && !state.demo) state.needsReconnect = true
       else if (state.phase !== 'failed') { push(); await start(); return }
     } else state.needsReconnect = false
@@ -472,9 +484,9 @@ async function main(): Promise<void> {
   const saveLog = (dir: string): string => {
     const name = `${NAME}-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`
     const file = join(dir, name)
-    const { preset, autoTier, modes, youtube, pin } = state.settings
+    const { preset, autoTier, modes, youtube, pin, pinEvery } = state.settings
     const own = state.settings.name.startsWith(NAME) ? [] : [state.settings.name]
-    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, pin, control: state.settings.control })],
+    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, pin, pinEvery, control: state.settings.control })],
       [hostname(), ...own, ...(state.control.phone ? [state.control.phone] : [])], ['control.log.1', 'control.log'].map((f) => join(data, 'control', f))))
     return file
   }
@@ -611,6 +623,12 @@ async function main(): Promise<void> {
     onEvent({ ev: 'pin', code: '0427' }); await wait(800); await snap(win, 'app-pin')
     res.pin = { shown: state.pin, onTop: win?.isAlwaysOnTop() ?? null, args: runningArgs.includes('\n-pin\n-reg\n'), id: state.settings.pinId, file: existsSync(pinFile) }
     showPin('')
+    // hỏi lại mỗi lần: bật lên là đổi địa chỉ, hết một lần kết nối lại đổi nữa
+    const ids = [state.settings.pinId]
+    await apply({ pinEvery: true }); ids.push(state.settings.pinId)
+    await until(() => state.phase === 'waiting', 30000)
+    onEvent({ ev: 'client', name: 'iPhone' } as EngineEvent); onEvent({ ev: 'connections', n: 0 }); await wait(9000); ids.push(state.settings.pinId)
+    res.pinEvery = new Set(ids).size
     writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 2))
     app.quit()
   }
