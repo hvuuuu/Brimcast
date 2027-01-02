@@ -19,7 +19,7 @@ jobs:
       - id: find
         env: { GH_TOKEN: '${{ github.token }}', R: '${{ github.repository }}' }
         run: |
-          name="Brimcast-windows-$(gh api "repos/$R/git/commits/origin/claude/build-nhanh-hon" -q .tree.sha)"
+          name="Brimcast-windows-$(gh api "repos/$R/git/commits/30faeefa9849306790762a2e498bf96b6d070d2b" -q .tree.sha)"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           [[ "$GITHUB_EVENT_NAME" != pull_request && ( "$GITHUB_REF" == refs/heads/* || "$GITHUB_REF" == refs/tags/v* ) ]] || exit 0
           # chỉ nhận file từ chính repo này, không nhận từ PR của repo khác
