@@ -44,6 +44,8 @@ Trên hình: bấm, kéo, lăn chuột và gõ như trên iPhone. Chuột phải
 - Phần này dựa vào công cụ cho lập trình viên của Apple, nên một bản iOS mới có thể làm hỏng cho tới khi Brimcast cập nhật.
 - Bản Microsoft Store không có phần này.
 
+**Mã PIN.** Ở mạng dùng chung, bật **Hỏi mã PIN khi kết nối** trong **Tuỳ chọn khác**: iPhone kết nối lần đầu phải nhập mã hiện trên máy tính, những lần sau thì không. Muốn lần nào cũng hỏi thì tích thêm **Hỏi lại mỗi lần kết nối**. Muốn mọi iPhone nhập lại thì bấm **Bắt mọi iPhone nhập lại mã**.
+
 **Báo lỗi** lưu nhật ký vào thư mục Tải xuống, đã lọc tên máy, tên iPhone và địa chỉ mạng. App không tự gửi gì đi.
 
 ## Giới hạn
@@ -65,7 +67,7 @@ cd app && npm ci && npm run dist   # trên Windows: đóng gói app, ra app/dist
 
 Các gói cần cài ghi ở đầu `engine/build.sh`.
 
-Test: `engine/tests/windows_check.py` chụp màn hình và đo vị trí hình. `engine/tests/fake_iphone.py` đóng vai iPhone, bắt tay và phát hình đúng giao thức AirPlay qua mạng. `engine/tests/switch_check.py` chuyển qua lại giữa phản chiếu và phát thẳng kiểu YouTube nhiều lần.
+Test: `engine/tests/windows_check.py` chụp màn hình và đo vị trí hình. `engine/tests/fake_iphone.py` đóng vai iPhone, bắt tay và phát hình đúng giao thức AirPlay qua mạng. `engine/tests/switch_check.py` chuyển qua lại giữa phản chiếu và phát thẳng kiểu YouTube nhiều lần. `engine/tests/pin_check.py` ghép nối bằng mã PIN đúng, sai, và thử vào mà không có mã.
 
 `samples/*.kmv` là luồng hình giả lập iPhone, tạo bằng `engine/tests/make_samples.py`, dùng cho nút **Phát thử** và cho test.
 

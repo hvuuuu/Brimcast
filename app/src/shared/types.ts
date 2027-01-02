@@ -25,6 +25,12 @@ export interface Settings {
   /** hướng dẫn phím tắt trên hình */
   keys: boolean
   youtube: boolean
+  /** iPhone kết nối lần đầu phải nhập mã hiện trên máy này */
+  pin: boolean
+  /** hỏi mã ở mọi lần kết nối, không nhớ máy đã nhập đúng */
+  pinEvery: boolean
+  /** địa chỉ riêng dùng khi bật mã PIN; đổi địa chỉ thì mọi iPhone phải nhập lại mã */
+  pinId: string
   /** tự nối phần điều khiển mỗi khi iPhone chiếu */
   control: boolean
   /** còn phải chỉ cho người dùng là thanh nhỏ trên hình bấm được */
@@ -71,6 +77,8 @@ export interface State {
   phase: Phase
   /** tên iPhone đang kết nối */
   client: string
+  /** mã iPhone đang chờ nhập, rỗng là không có */
+  pin: string
   stats: Stats | null
   demo: Sample | null
   /** đã đổi thông số cần kết nối lại mới có tác dụng */
@@ -133,6 +141,8 @@ export interface Api {
   demo(sample: Sample | null): Promise<void>
   reconnect(): Promise<void>
   dismiss(): Promise<void>
+  /** quên các iPhone đã nhập mã PIN */
+  forgetPins(): Promise<void>
   /** lưu nhật ký đã lọc thông tin riêng vào thư mục Tải xuống; không gửi đi đâu */
   saveLog(): Promise<void>
   openHelp(what: 'repo' | 'issues' | 'apple-devices'): Promise<void>

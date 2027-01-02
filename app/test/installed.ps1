@@ -37,6 +37,9 @@ if (!$r.bar.tip -or !$r.bar.tipDone) { throw 'loi chi dan lan dau tren thanh nho
 if (!$r.bar.before -or !$r.bar.after) { throw 'bam thanh tren hinh lam cua so hinh mat ban phim' }
 if (!$r.theme[0] -or $r.theme[1]) { throw 'doi sang/toi khong an' }
 if ($r.scenes.scene -ne 'game' -or $r.scenes.mode -ne 'fit' -or $r.scenes.saved.video -ne 'auto' -or $r.scenes.saved.game -ne 'fit') { throw 'kieu hinh theo tinh huong sai' }
+Write-Host "ma PIN: $($r.pin | ConvertTo-Json -Compress)"
+if ($r.pin.shown -ne '0427' -or !$r.pin.onTop -or !$r.pin.args -or !$r.pin.file -or $r.pin.id -notmatch '^[0-9A-F]{2}(:[0-9A-F]{2}){5}$') { throw 'ma PIN sai' }
+if ($r.pinEvery -ne 3) { throw "hoi ma PIN moi lan: $($r.pinEvery) dia chi, can 3" }
 $rep = Get-Content (Get-ChildItem "$out/Brimcast-log-*.txt" | Select-Object -First 1) -Raw -Encoding utf8
 if ($rep -notmatch 'engine' -or $rep -match [regex]::Escape($env:COMPUTERNAME)) { throw 'nhat ky thieu hoac con lo ten may' }
 Start-Sleep 2

@@ -71,7 +71,7 @@ jobs:
       - name: Test engine trên Windows
         shell: pwsh
         run: |
-          pip install -q pillow
+          pip install -q pillow cryptography
           python -X utf8 engine/tests/windows_check.py dist-engine samples test-out/engine
       - uses: actions/upload-artifact@v4
         if: always()

@@ -23,6 +23,12 @@ h1 small { font-size: 14px; font-weight: 400; color: var(--soft); overflow: hidd
 .dot.failed { background: #cf3f35; }
 .notice { grid-column: 1 / -1; background: var(--warn-bg); color: var(--warn-ink); padding: 10px 12px; border-radius: 4px; display: flex; gap: 14px; align-items: center; justify-content: space-between; }
 .notice p { margin: 0; }
+.pin { grid-column: 1 / -1; background: var(--act); color: var(--act-ink); padding: 14px 16px 16px; border-radius: 4px; display: grid; justify-items: center; gap: 4px; text-align: center; }
+.pin p { margin: 0; }
+.pin strong { font-size: 54px; font-weight: 600; line-height: 1.2; letter-spacing: .18em; margin-right: -.18em; font-variant-numeric: tabular-nums; user-select: text; }
+.pin button { margin-top: 8px; border-color: currentColor; }
+button.forget { justify-self: start; margin-left: 24px; white-space: normal; text-align: left; }
+.sub { margin: 7px 0 7px 24px; }
 .notice.update { background: var(--act); color: var(--act-ink); }
 
 button, select, input { font: inherit; color: inherit; }
