@@ -13,6 +13,82 @@ index 4fafab4..503410c 100644
  if (DBUS_FOUND)
        target_link_libraries( uxplay ${DBUS_LIBRARY})
  endif()
+diff --git a/lib/dnssd.c b/lib/dnssd.c
+index a523e13..55cee5d 100644
+--- a/lib/dnssd.c
++++ b/lib/dnssd.c
+@@ -47,6 +47,11 @@ dnssd_unregister(dnssd_t *dnssd)
+     }
+ }
+ 
++int km_pin_look(void) {
++    const char *v = getenv("KM_PIN_LOOK");
++    return v ? atoi(v) & 3 : 3;
++}
++
+ dnssd_t *
+ dnssd_init(const char* name, int name_len, const char* hw_addr, int hw_addr_len, unsigned char pin_pw, int *error)
+ {
+diff --git a/lib/dnssd.h b/lib/dnssd.h
+index 8cdcaa0..27efde0 100644
+--- a/lib/dnssd.h
++++ b/lib/dnssd.h
+@@ -60,6 +60,12 @@ void dnssd_private_unregister(void *dnssd_private);
+ void dnssd_error_text(int *error, const char *appname);
+ void dnssd_unregister(dnssd_t *dnssd);
+ 
++/* Brimcast: cách báo cho iPhone là cần mã PIN, quyết định iPhone hiện ô nhập số hay ô mật khẩu.
++ * Cờ trạng thái 0x8 là "cần mã hiện trên màn", 0x80 là "cần mật khẩu"; pw=true cũng có nghĩa là cần mật khẩu. */
++#define KM_PIN_PW 1       /* pw=true */
++#define KM_PIN_TYPED 2    /* cờ 0x80, và không báo 0x8 ở _airplay lẫn /info (như UxPlay gốc) */
++DNSSD_API int km_pin_look(void);
++
+ DNSSD_API dnssd_t *dnssd_init(const char *name, int name_len, const char *hw_addr, int hw_addr_len, unsigned char pin_pw, int *error);
+ 
+ DNSSD_API int dnssd_register_raop(dnssd_t *dnssd, unsigned short port);
+diff --git a/lib/http_handlers.h b/lib/http_handlers.h
+index 1eb3687..de5d6a3 100644
+--- a/lib/http_handlers.h
++++ b/lib/http_handlers.h
+@@ -629,6 +629,12 @@ http_handler_action(raop_conn_t *conn, http_request_t *request, http_response_t
+             create_media_uri_table(uri_prefix, playlist, playlist_len, &uri_list, &num_uri);	
+             char *new_master = adjust_master_playlist (playlist, playlist_len,  uri_prefix, uri_local_prefix);
+             free(playlist);
++            /* các cỡ hình và kiểu nén iPhone mời chọn, không có địa chỉ nào trong đó */
++            for (const char *l = new_master; (l = strstr(l, "#EXT-X-STREAM-INF:")); ) {
++                int n = (int) strcspn(l, "\r\n");
++                logger_log(raop->logger, LOGGER_INFO, "video variant: %.*s", n > 400 ? 400 : n, l);
++                l += n;
++            }
+             store_master_playlist(airplay_video, new_master);
+             create_media_data_store(airplay_video, uri_list, num_uri);
+             free (uri_list);
+diff --git a/lib/mdnsd/dnssd_mdnsd.c b/lib/mdnsd/dnssd_mdnsd.c
+index 2bf4175..b701de6 100644
+--- a/lib/mdnsd/dnssd_mdnsd.c
++++ b/lib/mdnsd/dnssd_mdnsd.c
+@@ -105,8 +105,8 @@ static int dnssd_build_raop_txt(dnssd_t *dnssd_public)
+ 
+     switch (dnssd_public->pin_pw) {
+     case 1:
+-        pw = "true";
+-        sf = "0x8c";
++        pw = km_pin_look() & KM_PIN_PW ? "true" : "false";
++        sf = km_pin_look() & KM_PIN_TYPED ? "0x8c" : "0xc";
+         break;
+     case 2:
+     case 3:
+@@ -159,8 +159,8 @@ static int dnssd_build_airplay_txt(dnssd_t *dnssd_public)
+ 
+     return mdnsd_txt_add(&dnssd->airplay_record, "deviceid", device_id) ||
+            mdnsd_txt_add(&dnssd->airplay_record, "features", features) ||
+-           mdnsd_txt_add(&dnssd->airplay_record, "pw", dnssd_public->pin_pw ? "true" : "false") ||
+-           mdnsd_txt_add(&dnssd->airplay_record, "flags", "0x4") ||
++           mdnsd_txt_add(&dnssd->airplay_record, "pw", dnssd_public->pin_pw > 1 || (dnssd_public->pin_pw && km_pin_look() & KM_PIN_PW) ? "true" : "false") ||
++           mdnsd_txt_add(&dnssd->airplay_record, "flags", dnssd_public->pin_pw == 1 && !(km_pin_look() & KM_PIN_TYPED) ? "0xc" : "0x4") ||
+            mdnsd_txt_add(&dnssd->airplay_record, "model", GLOBAL_MODEL) ||
+            mdnsd_txt_add(&dnssd->airplay_record, "pk", dnssd_public->pk) ||
+            mdnsd_txt_add(&dnssd->airplay_record, "pi", AIRPLAY_PI) ||
 diff --git a/lib/pairing.c b/lib/pairing.c
 index 5c6df82..6cb5cc4 100644
 --- a/lib/pairing.c
@@ -55,7 +131,7 @@ index 5c6df82..6cb5cc4 100644
  
      const char *salt = "Pair-Setup-AES-Key";
 diff --git a/lib/raop.c b/lib/raop.c
-index 451d5ac..524aaad 100644
+index 451d5ac..696bda5 100644
 --- a/lib/raop.c
 +++ b/lib/raop.c
 @@ -77,6 +77,10 @@ struct raop_s {
@@ -97,10 +173,15 @@ index 451d5ac..524aaad 100644
  #include "raop_handlers.h"
  #include "http_handlers.h"
  
-@@ -284,6 +309,13 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
+@@ -284,6 +309,18 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
      const char *host = http_request_get_header(request, "Host");
      hls_request =  (host && !cseq && !client_session_id);
  
++    /* phát thẳng (YouTube): ghi lại từng bước, vì lỗi ở đây chỉ thấy là có tiếng mà không có hình */
++    if (strcmp(protocol, "RTSP/1.0") && !hls_request && strcmp(url, "/playback-info")) {
++        logger_log(raop->logger, LOGGER_INFO, "video request: %s %.40s", method, url);
++    }
++
 +    if (raop->use_pin && strcmp(protocol, "RTSP/1.0") && !km_is_trusted(conn)) {
 +        logger_log(raop->logger, LOGGER_WARNING, "rejecting video request: client has not been verified with a pin");
 +        *response = http_response_create();
@@ -111,7 +192,7 @@ index 451d5ac..524aaad 100644
      if (conn->connection_type == CONNECTION_TYPE_UNKNOWN) {
          if (cseq || ble) {
              if (httpd_count_connection_type(raop->httpd, CONNECTION_TYPE_RAOP)) {
-@@ -770,7 +802,7 @@ int raop_set_plist(raop_t *raop, const char *plist_item, const int value) {
+@@ -770,7 +807,7 @@ int raop_set_plist(raop_t *raop, const char *plist_item, const int value) {
          raop->overscanned = (uint8_t) (value ? 1 : 0);
          if ((int) raop->overscanned  != value) retval = 1;
      } else if (strcmp(plist_item, "clientFPSdata") == 0) {
@@ -120,7 +201,7 @@ index 451d5ac..524aaad 100644
          if ((int) raop->clientFPSdata  != value) retval = 1;
      } else if (strcmp(plist_item, "audio_delay_micros") == 0) {
          if (value >= 0 && value <= 10 * SECOND_IN_USECS) {     
-@@ -887,7 +919,7 @@ void raop_destroy_airplay_video(raop_t *raop, int id) {
+@@ -887,7 +924,7 @@ void raop_destroy_airplay_video(raop_t *raop, int id) {
  
  void raop_handle_eos(raop_t *raop) {
      int id = raop->current_video;
@@ -130,9 +211,18 @@ index 451d5ac..524aaad 100644
      raop->current_video = -1;
      /* reset video without deleting raop->airplay_video */
 diff --git a/lib/raop_handlers.h b/lib/raop_handlers.h
-index c9a8d5e..721b69d 100644
+index c9a8d5e..fa007f7 100644
 --- a/lib/raop_handlers.h
 +++ b/lib/raop_handlers.h
+@@ -145,7 +145,7 @@ raop_handler_info(raop_conn_t *conn,
+     plist_t vv_node = plist_new_uint(strtol(AIRPLAY_VV, NULL, 10));
+     plist_dict_set_item(res_node, "vv", vv_node);
+ 
+-    plist_t status_flags_node = plist_new_uint(68);
++    plist_t status_flags_node = plist_new_uint(raop->use_pin && !(km_pin_look() & KM_PIN_TYPED) ? 68 | 8 : 68);
+     plist_dict_set_item(res_node, "statusFlags", status_flags_node);
+ 
+     plist_t keep_alive_low_power_node = plist_new_bool(1);
 @@ -561,6 +561,7 @@ raop_handler_pairverify(raop_conn_t *conn,
          }
          logger_log(raop->logger, LOGGER_DEBUG, "pair-verify: signature is verified");
@@ -141,7 +231,23 @@ index c9a8d5e..721b69d 100644
          http_response_add_header(response, "Content-Type", "application/octet-stream");
          break;
      }
-@@ -1371,7 +1372,7 @@ raop_handler_teardown(raop_conn_t *conn,
+@@ -1028,6 +1029,7 @@ raop_handler_setup(raop_conn_t *conn,
+ 
+             switch (type) {
+             case 110: {
++                logger_log(raop->logger, LOGGER_INFO, "stream: mirroring");
+                 // Mirroring
+                 raop_destroy_airplay_video(raop, -1);  //cleanup any hls data still present when mirror video starts
+                 unsigned short dport = raop->mirror_data_lport;
+@@ -1057,6 +1059,7 @@ raop_handler_setup(raop_conn_t *conn,
+                 break;
+                 }
+             case 96: {
++                logger_log(raop->logger, LOGGER_INFO, "stream: audio");
+                 // Audio
+                 unsigned short cport = raop->control_lport, dport = raop->data_lport; 
+                 unsigned short remote_cport = 0;
+@@ -1371,7 +1374,7 @@ raop_handler_teardown(raop_conn_t *conn,
              }
          }
      } else if (teardown_110) {
@@ -199,7 +305,7 @@ index 01a4eed..cdf0e42 100644
  target_link_libraries ( renderers PUBLIC airplay )
  
 diff --git a/renderers/video_renderer.c b/renderers/video_renderer.c
-index b6c1f1c..f97dd47 100644
+index b6c1f1c..2e8f96e 100644
 --- a/renderers/video_renderer.c
 +++ b/renderers/video_renderer.c
 @@ -23,6 +23,7 @@
@@ -367,7 +473,15 @@ index b6c1f1c..f97dd47 100644
                  }
              }
          }
-@@ -1000,6 +1042,10 @@ static gboolean gstreamer_video_pipeline_bus_callback(GstBus *bus, GstMessage *m
+@@ -935,6 +977,7 @@ static gboolean gstreamer_video_pipeline_bus_callback(GstBus *bus, GstMessage *m
+         gboolean closed_window = FALSE;
+         gst_message_parse_error (message, &err, &debug);
+         logger_log(logger, LOGGER_INFO, "GStreamer error (video): %s %s", GST_MESSAGE_SRC_NAME(message),err->message);
++        if (hls_video && debug) logger_log(logger, LOGGER_INFO, "%s", debug);
+         if (strstr(err->message, "Output window was closed")) {
+             closed_window = TRUE;
+         }
+@@ -1000,6 +1043,10 @@ static gboolean gstreamer_video_pipeline_bus_callback(GstBus *bus, GstMessage *m
  
              if (hls_requested_start_position && hls_seek_enabled) {
                  hls_video_seek_to_start_position(renderer->pipeline);
@@ -378,7 +492,7 @@ index b6c1f1c..f97dd47 100644
              }
  
          }
-@@ -1090,6 +1136,9 @@ int video_renderer_choose_codec_and_size (bool video_is_jpeg, bool video_is_h265
+@@ -1090,6 +1137,9 @@ int video_renderer_choose_codec_and_size (bool video_is_jpeg, bool video_is_h265
              renderer_used = renderer_type[type_264];
          }
      }
@@ -388,7 +502,7 @@ index b6c1f1c..f97dd47 100644
      if (renderer_used == NULL) {
          return -1;
      } else if (renderer_used == renderer) {
-@@ -1154,7 +1203,7 @@ bool video_get_playback_info(double *duration, double *position, double *seek_st
+@@ -1154,7 +1204,7 @@ bool video_get_playback_info(double *duration, double *position, double *seek_st
      *rate = 0.0f;
      switch (state) {
      case GST_STATE_PLAYING:
@@ -397,7 +511,7 @@ index b6c1f1c..f97dd47 100644
      default:
          break;
      }
-@@ -1192,12 +1241,10 @@ void video_renderer_seek(float position) {
+@@ -1192,12 +1242,10 @@ void video_renderer_seek(float position) {
      seek_position =  seek_position > hls_duration  - 1000 ? hls_duration - 1000 : seek_position;
      g_print("SCRUB: seek to %f secs =  %" GST_TIME_FORMAT ", duration = %" GST_TIME_FORMAT "\n", position,
              GST_TIME_ARGS(seek_position),  GST_TIME_ARGS(hls_duration));

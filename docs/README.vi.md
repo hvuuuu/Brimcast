@@ -44,7 +44,7 @@ Trên hình: bấm, kéo, lăn chuột và gõ như trên iPhone. Chuột phải
 - Phần này dựa vào công cụ cho lập trình viên của Apple, nên một bản iOS mới có thể làm hỏng cho tới khi Brimcast cập nhật.
 - Bản Microsoft Store không có phần này.
 
-**Mã PIN.** Ở mạng dùng chung, bật **Hỏi mã PIN khi kết nối** trong **Tuỳ chọn khác**: iPhone kết nối lần đầu phải nhập mã hiện trên máy tính, những lần sau thì không. Muốn mọi iPhone nhập lại thì bấm **Bắt mọi iPhone nhập lại mã**.
+**Mã PIN.** Ở mạng dùng chung, bật **Hỏi mã PIN khi kết nối** trong **Tuỳ chọn khác**: iPhone kết nối lần đầu phải nhập mã hiện trên máy tính, những lần sau thì không. Muốn lần nào cũng hỏi thì tích thêm **Hỏi lại mỗi lần kết nối**. Muốn mọi iPhone nhập lại thì bấm **Bắt mọi iPhone nhập lại mã**.
 
 **Báo lỗi** lưu nhật ký vào thư mục Tải xuống, đã lọc tên máy, tên iPhone và địa chỉ mạng. App không tự gửi gì đi.
 
