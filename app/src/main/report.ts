@@ -22,7 +22,7 @@ export function redact(text: string, names: string[] = []): string {
     .replace(/\b([a-z]+):\/\/([^\s/"'<>]+)[^\s"'<>]*/gi, '$1://$2/…')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, '<ip>')
     .replace(/(?<![\w:])[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,7}(?![\w:])/gi, '<địa chỉ>')
-    .replace(/(\bdevice_?id\s*=\s*)[^\s,]+/gi, '$1<mã>')
+    .replace(/(\bdevice_?id\s*=\s*)(?:<[^>\n]*>|[^\s,]+)/gi, '$1<mã>')
     .replace(/(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=/g, '<mã>')
     .replace(/\b[0-9a-f]{24,}\b/gi, '<mã>')
 }
