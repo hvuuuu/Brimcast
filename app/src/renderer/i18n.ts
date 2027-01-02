@@ -40,12 +40,13 @@ const vi = {
     'display-mode': 'Màn không nhận chế độ vừa chọn, đã giữ nguyên chế độ cũ.',
     'engine-missing': 'Thiếu phần nhận hình trong thư mục cài đặt. Cài lại app là được.',
     'engine-crash': 'Phần nhận hình bị tắt nhiều lần. Bấm Thử lại, nếu vẫn lỗi thì lưu nhật ký rồi báo giúp.',
-    'log-failed': 'Không lưu được nhật ký vào thư mục Tải xuống.'
+    'log-failed': 'Không lưu được nhật ký vào thư mục Tải xuống.',
+    'audio-only': 'iPhone chỉ gửi tiếng, vì mục Nhận thẳng video YouTube đang tắt. Bật lên rồi bấm AirPlay lại trong app YouTube để có hình.'
   } as Record<Notice, string>,
   saveLog: 'Lưu nhật ký', openIssue: 'Mở trang báo lỗi',
   logSaved: (f: string) => `Đã lưu ${f} vào thư mục Tải xuống, chưa gửi đi đâu. Tên máy, tên iPhone và địa chỉ mạng đã được lọc bỏ. Kéo file này vào trang báo lỗi (trang công khai) để gửi.`,
   offerTitle: 'Hình đang giật', offer: (h: number, f: number) => `Bấm F5 để hạ xuống ${h}p, ${f} fps. Sau đó bấm Phản chiếu màn hình lại trên iPhone.`,
-  retry: 'Thử lại', close: 'Đóng',
+  turnOn: 'Bật', retry: 'Thử lại', close: 'Đóng',
   helpTitle: 'iPhone không thấy máy này?',
   help: ['Tắt VPN trên cả iPhone lẫn máy tính.', 'Hai máy phải chung một mạng. Wifi khách thường chặn các máy thấy nhau.', 'Nếu Windows hỏi về tường lửa, chọn cho phép.'],
   drm: 'Netflix và các app phim có bản quyền sẽ ra màn đen, do app đó chặn.',
@@ -132,12 +133,13 @@ const en: typeof vi = {
     'display-mode': 'The screen refused that mode, so it was left unchanged.',
     'engine-missing': 'The receiver is missing from the install folder. Reinstall the app to fix it.',
     'engine-crash': 'The receiver keeps stopping. Choose Try again; if it still fails, save the log and report it.',
-    'log-failed': 'Couldn’t save the log to your Downloads folder.'
+    'log-failed': 'Couldn’t save the log to your Downloads folder.',
+    'audio-only': 'The iPhone is sending sound only, because Receive YouTube videos directly is off. Turn it on, then tap AirPlay in the YouTube app again to get the picture.'
   },
   saveLog: 'Save log', openIssue: 'Open report page',
   logSaved: (f) => `Saved ${f} to your Downloads folder. Nothing was sent. PC name, iPhone name and network addresses were removed. Drag the file into the report page (it is public) to send it.`,
   offerTitle: 'The picture is stuttering', offer: (h, f) => `Press F5 to step down to ${h}p, ${f} fps, then start Screen Mirroring again on the iPhone.`,
-  retry: 'Try again', close: 'Close',
+  turnOn: 'Turn on', retry: 'Try again', close: 'Close',
   helpTitle: 'iPhone can’t see this PC?',
   help: ['Turn off VPN on both the iPhone and the PC.', 'Both must be on one network. Guest wifi often hides devices from each other.', 'If Windows asks about the firewall, choose Allow.'],
   drm: 'Netflix and other protected film apps show a black picture. Those apps block mirroring.',

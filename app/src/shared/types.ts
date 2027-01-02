@@ -132,7 +132,7 @@ export interface Update {
   canInstall: boolean
 }
 
-export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash' | 'log-failed'
+export type Notice = 'downgraded' | 'lost' | 'display-mode' | 'engine-missing' | 'engine-crash' | 'log-failed' | 'audio-only'
 
 export const PRESSES = ['control', 'mode', 'stats', 'keys', 'fullscreen', 'home', 'recents', 'back', 'open', 'tip'] as const
 export type Press = (typeof PRESSES)[number]

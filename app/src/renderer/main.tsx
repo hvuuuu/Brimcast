@@ -70,7 +70,10 @@ function Status({ s, t }: { s: State; t: Text }) {
           <p>{t.notices[s.notice]}</p>
           {s.phase === 'failed'
             ? <span className="acts"><button type="button" onClick={() => void api.saveLog()}>{t.saveLog}</button><button type="button" onClick={() => void api.reconnect()}>{t.retry}</button></span>
-            : <button type="button" onClick={() => void api.dismiss()}>{t.close}</button>}
+            : <span className="acts">
+                {s.notice === 'audio-only' && <button type="button" onClick={() => set({ youtube: true })}>{t.turnOn}</button>}
+                <button type="button" onClick={() => void api.dismiss()}>{t.close}</button>
+              </span>}
         </div>
       )}
       {s.logSaved && (
