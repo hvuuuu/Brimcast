@@ -488,9 +488,9 @@ async function main(): Promise<void> {
   const saveLog = (dir: string): string => {
     const name = `${NAME}-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`
     const file = join(dir, name)
-    const { preset, autoTier, modes, youtube, pin, pinEvery } = state.settings
+    const { preset, autoTier, modes, youtube, youtubeHeight, pin, pinEvery } = state.settings
     const own = state.settings.name.startsWith(NAME) ? [] : [state.settings.name]
-    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, pin, pinEvery, control: state.settings.control })],
+    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, youtubeHeight, pin, pinEvery, control: state.settings.control })],
       [hostname(), ...own, ...(state.control.phone ? [state.control.phone] : [])], ['control.log.1', 'control.log'].map((f) => join(data, 'control', f))))
     return file
   }

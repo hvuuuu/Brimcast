@@ -29,9 +29,9 @@ class Mixed(YouTube):
         d = url.split("/")[-2]; base = f"{self.web}/{d}"
         return "".join((f"{base}/{l}" if l and l[0] != "#" else l.replace('URI="', f'URI="{base}/')) + "\n" for l in (D / d / "p.m3u8").read_text().splitlines())
 fails = []
-for size, want in (("3840x2160@60", "VP9"), ("1920x1080@60", "H.264")):
+for size, pick, want in (("3840x2160@60", 0, "VP9 up to 1440p"), ("1920x1080@60", 0, "H.264 up to 1080p"), ("3840x2160@60", 1080, "H.264 1080p"), ("1920x1080@60", 720, "VP9 720p")):
     ev, log = [], []
-    e = subprocess.Popen([*sys.argv[1:], "-km", "-n", "Brimcast", "-nh", "-hls", "-reset", "0", "-s", size], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    e = subprocess.Popen([*sys.argv[1:], "-km", "-n", "Brimcast", "-nh", "-hls", "-reset", "0", "-s", size, "-kmo", "youtube-height", str(pick)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     def read():
         for b in e.stdout:
             l = b.decode("utf-8", "replace").rstrip(); log.append(l)
@@ -43,8 +43,8 @@ for size, want in (("3840x2160@60", "VP9"), ("1920x1080@60", "H.264")):
     y = Mixed(type("P", (), {"host": "127.0.0.1", "port": next(x["port"] for x in ev if x["ev"] == "ready")}), D, f"http://127.0.0.1:{web.server_port}")
     time.sleep(12); seen = len(ev); time.sleep(12)
     st = [x["shown"] for x in ev[seen:] if x["ev"] == "stats"]; names = [n for n in V if any(f"media_playlist /{n}/" in l for l in log)]
-    for ok, msg in ((len(st) > 8 and min(st) > 20, f"{size}: hinh chay deu qua mang {MBPS:.0f} Mb/s, it nhat {min(st, default=0):.0f} khung/giay"),
-                    (names and len({V[n][4][0] for n in names}) == 1, f"chi dung mot kieu nen: {names}"), (any(f"using {want}" in l for l in log), f"chon {want}")):
+    for ok, msg in ((len(st) > 8 and min(st) > 20, f"{size}, chon {pick or 'tu dong'}: hinh chay deu qua mang {MBPS:.0f} Mb/s, it nhat {min(st, default=0):.0f} khung/giay"),
+                    (names and len({V[n][4][0] for n in names}) == 1 and (not pick or len(names) == 1), f"chi dung mot kieu nen: {names}"), (any(f"using {want}" in l for l in log), f"chon {want}")):
         print(("  dat  " if ok else "  LOI  ") + msg, flush=True); ok or fails.append(msg)
     e.kill(); e.wait()
 print(f"{len(fails)} loi"); sys.exit(bool(fails))

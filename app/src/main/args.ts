@@ -63,7 +63,8 @@ export function liveOptions(s: Settings): [string, string][] {
     ['monitor', s.monitor],
     ['display', s.display || 'keep'],
     ['ontop', s.onTop ? '1' : '0'],
-    ['fullscreen', s.fullscreen ? '1' : '0']
+    ['fullscreen', s.fullscreen ? '1' : '0'],
+    ['youtube-height', String(s.youtubeHeight)]
   ]
 }
 

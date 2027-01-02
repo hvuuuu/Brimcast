@@ -13,44 +13,11 @@ index 4fafab4..503410c 100644
  if (DBUS_FOUND)
        target_link_libraries( uxplay ${DBUS_LIBRARY})
  endif()
-diff --git a/lib/dnssd.c b/lib/dnssd.c
-index a523e13..55cee5d 100644
---- a/lib/dnssd.c
-+++ b/lib/dnssd.c
-@@ -47,6 +47,11 @@ dnssd_unregister(dnssd_t *dnssd)
-     }
- }
- 
-+int km_pin_look(void) {
-+    const char *v = getenv("KM_PIN_LOOK");
-+    return v ? atoi(v) & 3 : 3;
-+}
-+
- dnssd_t *
- dnssd_init(const char* name, int name_len, const char* hw_addr, int hw_addr_len, unsigned char pin_pw, int *error)
- {
-diff --git a/lib/dnssd.h b/lib/dnssd.h
-index 8cdcaa0..27efde0 100644
---- a/lib/dnssd.h
-+++ b/lib/dnssd.h
-@@ -60,6 +60,12 @@ void dnssd_private_unregister(void *dnssd_private);
- void dnssd_error_text(int *error, const char *appname);
- void dnssd_unregister(dnssd_t *dnssd);
- 
-+/* Brimcast: cách báo cho iPhone là cần mã PIN, quyết định iPhone hiện ô nhập số hay ô mật khẩu.
-+ * Cờ trạng thái 0x8 là "cần mã hiện trên màn", 0x80 là "cần mật khẩu"; pw=true cũng có nghĩa là cần mật khẩu. */
-+#define KM_PIN_PW 1       /* pw=true */
-+#define KM_PIN_TYPED 2    /* cờ 0x80, và không báo 0x8 ở _airplay lẫn /info (như UxPlay gốc) */
-+DNSSD_API int km_pin_look(void);
-+
- DNSSD_API dnssd_t *dnssd_init(const char *name, int name_len, const char *hw_addr, int hw_addr_len, unsigned char pin_pw, int *error);
- 
- DNSSD_API int dnssd_register_raop(dnssd_t *dnssd, unsigned short port);
 diff --git a/lib/http_handlers.h b/lib/http_handlers.h
-index 5e89c45..936ae3a 100644
+index 5e89c45..243dec6 100644
 --- a/lib/http_handlers.h
 +++ b/lib/http_handlers.h
-@@ -45,6 +45,48 @@ get_playlist_by_uuid(raop_t *raop, const char *uuid) {
+@@ -45,6 +45,58 @@ get_playlist_by_uuid(raop_t *raop, const char *uuid) {
      return -1;
  }
  
@@ -61,30 +28,40 @@ index 5e89c45..936ae3a 100644
 +static km_family_t km_variant(const char *line, size_t len, int *height) {
 +    char l[1024]; snprintf(l, sizeof(l), "%.*s", (int) (len < sizeof(l) ? len : sizeof(l) - 1), line);
 +    const char *res = strstr(l, "RESOLUTION="), *x = res ? strchr(res, 'x') : NULL;
-+    *height = x ? atoi(x + 1) : 0;
++    int w = res ? atoi(res + 11) : 0, h = x ? atoi(x + 1) : 0;
++    /* gọi tên như YouTube: phim 3840x1600 là 2160p, clip dọc 1080x1920 là 1080p */
++    int lo = w < h ? w : h, hi = (w < h ? h : w) * 9 / 16;
++    *height = lo > hi ? lo : hi;
 +    if (!*height) return KM_OTHER;
 +    if (strstr(l, "avc1.") || strstr(l, "avc3.")) return KM_AVC;
 +    /* vp09.02 là HDR */
 +    return strstr(l, "vp09.00.") ? KM_VP9 : KM_OTHER;
 +}
 +
++static volatile int km_video_height;
++void raop_set_video_height(int height) { km_video_height = height; }
++
 +static void km_one_codec(char *playlist, int max_height, logger_t *logger) {
 +    static const char tag[] = "#EXT-X-STREAM-INF:";
++    int fixed = km_video_height, min_height = 0;
++    if (fixed) max_height = fixed;
 +    int count[3] = { 0 }, low[3] = { 99999, 99999, 99999 }, high[3] = { 0 }, h;
 +    for (const char *l = playlist; (l = strstr(l, tag)); l += sizeof(tag)) {
 +        km_family_t f = km_variant(l, strcspn(l, "\n"), &h);
 +        count[f]++;
 +        if (h < low[f]) low[f] = h;
-+        if (h > high[f]) high[f] = h;
++        if (h > high[f] && h <= max_height) high[f] = h;      /* mức cao nhất được dùng */
 +    }
-+    km_family_t keep = max_height > 1080 && high[KM_VP9] > 1080 && low[KM_VP9] <= 720 ? KM_VP9 : count[KM_AVC] ? KM_AVC : KM_VP9;
++    km_family_t keep = high[KM_VP9] > high[KM_AVC] && (fixed || (high[KM_VP9] > 1080 && low[KM_VP9] <= 720)) ? KM_VP9 : count[KM_AVC] ? KM_AVC : KM_VP9;
 +    if (!count[keep]) return;
-+    if (max_height < low[keep]) max_height = low[keep];
++    if (!high[keep]) max_height = high[keep] = low[keep];
++    /* người dùng chọn hẳn một mức: chỉ để lại đúng mức đó, clip không có thì lấy mức thấp hơn gần nhất */
++    if (fixed) min_height = high[keep];
 +    char *out = playlist;
 +    for (char *p = playlist; *p; ) {
 +        size_t n = strcspn(p, "\n"); n += p[n] == '\n';
 +        if (!strncmp(p, tag, sizeof(tag) - 1)) {
-+            bool ok = km_variant(p, n, &h) == keep && h <= max_height;
++            bool ok = km_variant(p, n, &h) == keep && h >= min_height && h <= max_height;
 +            size_t uri = strcspn(p + n, "\n"); uri += p[n + uri] == '\n';
 +            n += uri;
 +            if (!ok) { p += n; continue; }
@@ -92,14 +69,14 @@ index 5e89c45..936ae3a 100644
 +        memmove(out, p, n); out += n; p += n;
 +    }
 +    *out = '\0';
-+    logger_log(logger, LOGGER_INFO, "video variants: %d H.264, %d VP9, %d other; using %s up to %dp", count[KM_AVC], count[KM_VP9], count[KM_OTHER],
-+               keep == KM_VP9 ? "VP9" : "H.264", high[keep] < max_height ? high[keep] : max_height);
++    logger_log(logger, LOGGER_INFO, "video variants: %d H.264, %d VP9, %d other; using %s %s%dp", count[KM_AVC], count[KM_VP9], count[KM_OTHER],
++               keep == KM_VP9 ? "VP9" : "H.264", fixed ? "" : "up to ", high[keep]);
 +}
 +
  static void
  http_handler_server_info(raop_conn_t *conn, http_request_t *request, http_response_t *response,
                           char **response_data, int *response_datalen)  {
-@@ -163,7 +205,9 @@ http_handler_rate(raop_conn_t *conn, http_request_t *request, http_response_t *r
+@@ -163,7 +215,9 @@ http_handler_rate(raop_conn_t *conn, http_request_t *request, http_response_t *r
      if (rate_value != 0.0f && (raop->current_video < 0 || raop->hls_item_loading)) {
          /* do not resume the player while it holds a removed item, or the previous item while the
             playlists of the next one are being fetched (on_video_play will start it) */
@@ -110,7 +87,7 @@ index 5e89c45..936ae3a 100644
          return;
      }
      raop->callbacks.on_video_rate(raop->callbacks.cls, rate_value);
-@@ -870,6 +914,8 @@ http_handler_action(raop_conn_t *conn, http_request_t *request, http_response_t
+@@ -870,6 +924,8 @@ http_handler_action(raop_conn_t *conn, http_request_t *request, http_response_t
                  }
              }
  
@@ -119,7 +96,7 @@ index 5e89c45..936ae3a 100644
              const char *uri_prefix = get_uri_prefix(airplay_video);
              char ** uri_list = NULL;
              int num_uri = 0;
-@@ -883,6 +929,12 @@ http_handler_action(raop_conn_t *conn, http_request_t *request, http_response_t
+@@ -883,6 +939,12 @@ http_handler_action(raop_conn_t *conn, http_request_t *request, http_response_t
              create_media_uri_table(uri_prefix, playlist, playlist_len, &uri_list, &num_uri);	
              char *new_master = adjust_master_playlist (playlist, playlist_len,  uri_prefix, uri_local_prefix);
              free(playlist);
@@ -133,28 +110,29 @@ index 5e89c45..936ae3a 100644
              create_media_data_store(airplay_video, uri_list, num_uri);
              free (uri_list);
 diff --git a/lib/mdnsd/dnssd_mdnsd.c b/lib/mdnsd/dnssd_mdnsd.c
-index 2bf4175..b701de6 100644
+index 2bf4175..cd8ab11 100644
 --- a/lib/mdnsd/dnssd_mdnsd.c
 +++ b/lib/mdnsd/dnssd_mdnsd.c
-@@ -105,8 +105,8 @@ static int dnssd_build_raop_txt(dnssd_t *dnssd_public)
+@@ -105,8 +105,9 @@ static int dnssd_build_raop_txt(dnssd_t *dnssd_public)
  
      switch (dnssd_public->pin_pw) {
      case 1:
 -        pw = "true";
 -        sf = "0x8c";
-+        pw = km_pin_look() & KM_PIN_PW ? "true" : "false";
-+        sf = km_pin_look() & KM_PIN_TYPED ? "0x8c" : "0xc";
++        /* Brimcast: chỉ báo 0x8 "cần mã hiện trên màn"; thêm pw=true hay 0x80 "cần mật khẩu" thì iPhone hiện bàn phím chữ */
++        pw = "false";
++        sf = "0xc";
          break;
      case 2:
      case 3:
-@@ -159,8 +159,8 @@ static int dnssd_build_airplay_txt(dnssd_t *dnssd_public)
+@@ -159,8 +160,8 @@ static int dnssd_build_airplay_txt(dnssd_t *dnssd_public)
  
      return mdnsd_txt_add(&dnssd->airplay_record, "deviceid", device_id) ||
             mdnsd_txt_add(&dnssd->airplay_record, "features", features) ||
 -           mdnsd_txt_add(&dnssd->airplay_record, "pw", dnssd_public->pin_pw ? "true" : "false") ||
 -           mdnsd_txt_add(&dnssd->airplay_record, "flags", "0x4") ||
-+           mdnsd_txt_add(&dnssd->airplay_record, "pw", dnssd_public->pin_pw > 1 || (dnssd_public->pin_pw && km_pin_look() & KM_PIN_PW) ? "true" : "false") ||
-+           mdnsd_txt_add(&dnssd->airplay_record, "flags", dnssd_public->pin_pw == 1 && !(km_pin_look() & KM_PIN_TYPED) ? "0xc" : "0x4") ||
++           mdnsd_txt_add(&dnssd->airplay_record, "pw", dnssd_public->pin_pw > 1 ? "true" : "false") ||
++           mdnsd_txt_add(&dnssd->airplay_record, "flags", dnssd_public->pin_pw == 1 ? "0xc" : "0x4") ||
             mdnsd_txt_add(&dnssd->airplay_record, "model", GLOBAL_MODEL) ||
             mdnsd_txt_add(&dnssd->airplay_record, "pk", dnssd_public->pk) ||
             mdnsd_txt_add(&dnssd->airplay_record, "pi", AIRPLAY_PI) ||
@@ -279,8 +257,22 @@ index f74d8b5..85509d8 100644
      airplay_video_t *airplay_video = raop->airplay_video[id];
      if (airplay_video && get_playback_uuid(airplay_video) && get_apple_session_id(airplay_video)) {
          reverse_video_item_ended(raop, raop->event_session_id, get_playback_uuid(airplay_video),
+diff --git a/lib/raop.h b/lib/raop.h
+index dd9c774..aa61a98 100644
+--- a/lib/raop.h
++++ b/lib/raop.h
+@@ -136,6 +136,9 @@ uint64_t get_local_time();
+ void raop_handle_eos(raop_t *raop);
+ void ntp_global_init(void);
+ 
++/* Brimcast: độ nét video YouTube người dùng chọn (720, 1080...), 0 là tự động */
++RAOP_API void raop_set_video_height(int height);
++
+ RAOP_API raop_t *raop_init(raop_callbacks_t *callbacks);
+ RAOP_API int raop_init2(raop_t *raop, int nohold, const char *device_id, const char *keyfile);
+ RAOP_API void raop_set_log_level(raop_t *raop, int level);
 diff --git a/lib/raop_handlers.h b/lib/raop_handlers.h
-index c9a8d5e..fa007f7 100644
+index c9a8d5e..27ff8ee 100644
 --- a/lib/raop_handlers.h
 +++ b/lib/raop_handlers.h
 @@ -145,7 +145,7 @@ raop_handler_info(raop_conn_t *conn,
@@ -288,7 +280,7 @@ index c9a8d5e..fa007f7 100644
      plist_dict_set_item(res_node, "vv", vv_node);
  
 -    plist_t status_flags_node = plist_new_uint(68);
-+    plist_t status_flags_node = plist_new_uint(raop->use_pin && !(km_pin_look() & KM_PIN_TYPED) ? 68 | 8 : 68);
++    plist_t status_flags_node = plist_new_uint(raop->use_pin ? 68 | 8 : 68);
      plist_dict_set_item(res_node, "statusFlags", status_flags_node);
  
      plist_t keep_alive_low_power_node = plist_new_bool(1);
