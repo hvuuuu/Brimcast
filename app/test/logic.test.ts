@@ -89,6 +89,7 @@ it('nhật ký gửi đi không còn thông tin riêng, vẫn đọc được l�
     'pair-setup-pin:  device_id = 366B4165DD64AD3A', 'registered new client: x DeviceID = 12AB34CD56EF PK = ', 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA='
   ].join('\n'), ['MAY-AN'])
   for (const s of ['của', 'Nguyen', '192.168', 'fe80', 'A1:B2', 'id=abc', '1.2.3.4', 'MAY-AN', '0123456789abcdef', '366B', '12AB', 'q83v', 'eJA=']) expect(t).not.toContain(s)
+  expect(redact('iPhone17,2 with deviceID = A1:B2:C3:D4:E5:F6')).toBe('iPhone17,2 with deviceID = <mã>')
   for (const s of ['07:11:44.123 engine exit -1073741819', 'iPhone17,2', 'r3.googlevideo.com', 'x.dll']) expect(t).toContain(s)
 })
 
