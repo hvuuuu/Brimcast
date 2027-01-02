@@ -127,6 +127,8 @@ control/build.sh
 cd app
 npm ci
 npm run dist
+# Optional: portable zip
+npm run dist:zip
 ```
 
 The packages that `build.sh` needs are listed at the top of the script.

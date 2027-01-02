@@ -14,7 +14,8 @@ extraResources:
 win:
   artifactName: Brimcast-Portable-${version}.${ext}
   icon: build/icon.ico
-  target: [{ target: nsis, arch: x64 }, { target: zip, arch: x64 }]
+  # bản zip dựng riêng bằng npm run dist:zip, để nén ở mức khác bộ cài
+  target: [{ target: nsis, arch: x64 }]
 publish: { provider: github, owner: hvuuuu, repo: Brimcast }
 nsis:
   # mã nhận ra bản đã cài, sinh từ appId của bản 0.3.0 trở về trước. Đổi là bản cũ không cập nhật lên được nữa
