@@ -9,7 +9,32 @@ permissions: { contents: read }
 concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
 
 jobs:
+  # Gộp PR xong, code trên main thường giống hệt bản PR vừa test (cùng mã cây thư mục của git).
+  # Khi đó không build và test lại, phát hành thẳng các file đã test.
+  tested:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read }
+    outputs: { run: '${{ steps.find.outputs.run }}', name: '${{ steps.find.outputs.name }}' }
+    steps:
+      - id: find
+        env: { GH_TOKEN: '${{ github.token }}', R: '${{ github.repository }}' }
+        run: |
+          name="Brimcast-windows-$(gh api "repos/$R/git/commits/$GITHUB_SHA" -q .tree.sha)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          [[ "$GITHUB_EVENT_NAME" != pull_request && ( "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/tags/v* ) ]] || exit 0
+          # chỉ nhận file từ chính repo này, không nhận từ PR của repo khác
+          for id in $(gh api "repos/$R/actions/artifacts?name=$name&per_page=20" \
+            -q '.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id'); do
+            if gh api "repos/$R/actions/runs/$id" -q 'select(.path == ".github/workflows/build.yml" and .conclusion == "success") | .id' | grep -q .; then
+              echo "run=$id" >> "$GITHUB_OUTPUT"
+              echo "Đã test đúng code này ở https://github.com/$R/actions/runs/$id" | tee -a "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done
+
   engine:
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -53,7 +78,7 @@ jobs:
         with: { name: test-engine, path: test-out, if-no-files-found: ignore }
 
   windows:
-    needs: engine
+    needs: [tested, engine]
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -74,6 +99,11 @@ jobs:
           npm run typecheck
           npm test
           npm run dist
+      # nén nhẹ: nhanh gấp mười, file chỉ to thêm chừng 5%
+      - name: Bản portable
+        working-directory: app
+        env: { ELECTRON_BUILDER_COMPRESSION_LEVEL: '1' }
+        run: npm run dist:zip
       - name: Phần điều khiển iPhone trong gói
         shell: pwsh
         run: |
@@ -106,7 +136,7 @@ jobs:
         with: { name: test-app, path: test-out, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with:
-          name: Brimcast-windows
+          name: ${{ needs.tested.outputs.name }}
           path: |
             app/dist/*.exe
             app/dist/*.zip
@@ -142,13 +172,20 @@ jobs:
         with: { name: Brimcast-store, path: app/dist-store/*.appx }
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
-    needs: [engine-test, windows]
+    needs: [tested, engine-test, windows]
+    # bỏ qua test chỉ khi đúng code này đã test đạt; còn lại cả hai nhóm test phải đạt
+    if: >-
+      !cancelled()
+      && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
+      && (needs.tested.outputs.run != '' || (needs.engine-test.result == 'success' && needs.windows.result == 'success'))
     runs-on: ubuntu-latest
-    permissions: { contents: write }
+    permissions: { contents: write, actions: read }
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: Brimcast-windows }
+        with:
+          name: ${{ needs.tested.outputs.name }}
+          run-id: ${{ needs.tested.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       - run: |
           v=$(sed -n 's/^version: //p' latest.yml); tag="v$v"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then echo "tag $GITHUB_REF_NAME khác số phiên bản $v trong package.json"; exit 1; fi

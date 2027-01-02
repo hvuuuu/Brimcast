@@ -12,9 +12,21 @@ unzip -q "$work/python.nupkg" 'tools/*' -d "$work"
 mv "$work/tools" "$out/python"
 python3 -m pip install -q --no-deps --no-compile --target "$out/python/Lib/site-packages" \
   --platform win_amd64 --python-version 3.13 --implementation cp --only-binary=:all: -r "$here/requirements.txt"
-rm -rf "$out"/python/Lib/{test,ensurepip,idlelib,site-packages/pip} "$out"/python/Lib/site-packages/bin
+lib="$out/python/Lib"; site="$lib/site-packages"
+rm -rf "$out"/python/{include,libs,tcl} "$lib"/{test,ensurepip,idlelib,tkinter,turtledemo,site-packages/pip} "$site"/{bin,adodbapi,isapi,pythonwin,win32com,win32comext,PyWin32.chm}
+find "$site" -name '*.pyi' -delete
 cp "$here/helper.py" "$out/"
-# Cài vào Program Files thì Python không ghi được bản dịch sẵn, lần nào mở cũng phải dịch lại: dịch luôn ở đây nếu có đúng Python 3.13
+# Cài vào Program Files thì Python không ghi được bản dịch sẵn, lần nào mở cũng phải dịch lại: dịch luôn ở đây nếu có đúng Python 3.13.
+# Thư viện chuẩn gom vào python313.zip như bản Python nhúng chính thức: bớt hàng nghìn file nhỏ, bộ cài chạy nhanh hơn hẳn.
 p313=${PYTHON313:-$(command -v python3.13 || true)}
-if [ -n "$p313" ]; then "$p313" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$out/python/Lib" > /dev/null || true; fi
-du -sh "$out"
+if [ -n "$p313" ]; then
+  find "$lib" -name __pycache__ -prune -exec rm -rf {} +
+  "$p313" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$site" > /dev/null || true
+  mv "$site" "$work/site"
+  "$p313" -m compileall -q -b -j 0 --invalidation-mode unchecked-hash "$lib" > /dev/null
+  (cd "$lib" && find . -name '*.py' ! -path ./os.py -delete && zip -q -0 -r -X "$out/python/python313.zip" . -x ./os.py)
+  # os.py ở lại để Python nhận ra thư mục Lib của nó
+  find "$lib" -mindepth 1 ! -name os.py -delete
+  mv "$work/site" "$site"
+fi
+echo "$(find "$out" -type f | wc -l) file"; du -sh "$out"

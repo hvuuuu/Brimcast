@@ -265,6 +265,16 @@ def server_class():
     from pymobiledevice3.remote.core_device import screen_stream as ss
     from pymobiledevice3.remote.core_device.device_info import display_rotation
 
+    class Mute:
+        """Tiếng đã đi qua AirPlay. Vẫn phải nhận gói tiếng, không thì iPhone ngắt phiên sau 20 giây, nhưng khỏi giải mã nên khỏi kèm FFmpeg."""
+
+        def __init__(self, *_): ...
+
+        def decode(self, _au) -> bytes:
+            return b""
+
+    ss.AACELDDecoder = Mute
+
     class Server(ss.ScreenStreamServer):
         rotation = 0
 
@@ -542,8 +552,11 @@ def selftest() -> None:
     import pymobiledevice3.services.cryptexd  # noqa: F401
     import pymobiledevice3.services.mobile_image_mounter  # noqa: F401
     import pymobiledevice3.usbmux  # noqa: F401
+    import pymobiledevice3.remote.core_device.display_service  # noqa: F401
     from pymobiledevice3.remote.core_device import screen_stream as ss
 
+    if sys.platform == "win32":
+        import pymobiledevice3.osu.win_util  # noqa: F401
     server_class()
     assert isinstance(ss._MAX_STALL_RESTARTS, int)
     print("selftest ok", sys.version.split()[0])

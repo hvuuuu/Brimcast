@@ -1,7 +1,7 @@
 {
   "name": "brimcast",
   "productName": "Brimcast",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "iPhone screen mirroring for Windows that fills your monitor.",
   "author": "hvuuuu",
   "license": "GPL-3.0-or-later",
@@ -14,6 +14,7 @@
     "test": "vitest run",
     "build": "electron-vite build",
     "dist": "electron-vite build && electron-builder --win --publish never",
+    "dist:zip": "electron-builder --win zip --x64 --prepackaged dist/win-unpacked --publish never",
     "dist:store": "electron-vite build && electron-builder --win appx --config electron-builder.store.cjs --publish never"
   },
   "devDependencies": {

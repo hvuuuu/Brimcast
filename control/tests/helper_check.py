@@ -167,6 +167,18 @@ async def server() -> None:
     check("gửi phím", sent[-1] == [4], sent)
     check("chưa kẹt", not s.stuck())
 
+    class Packets:
+        """Hai gói tiếng rồi đóng cổng."""
+        left = [bytes([0x80, 97, 0, n]) + bytes(8) + b"aac" for n in (1, 2)]
+
+        async def recv(self, _size):
+            if not self.left:
+                raise OSError
+            return self.left.pop(0)
+
+    await s._audio_udp_recv(Packets())
+    check("vẫn đếm gói tiếng, không thì iPhone ngắt sau 20 giây", s._audio_rtp_packets_received == 2, s._audio_rtp_packets_received)
+
     http = await asyncio.start_server(s._handle_http, "127.0.0.1", port)
     for path in ("/", "/codec", "/clipboard"):
         r, w = await asyncio.open_connection("127.0.0.1", port)
