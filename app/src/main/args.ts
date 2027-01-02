@@ -1,4 +1,5 @@
 import { NAME } from '../shared/brand'
+import { randomBytes } from 'node:crypto'
 import type { Monitor, Settings } from '../shared/types'
 
 export interface Quality { height: number; fps: number; lowLatency: boolean }
@@ -31,8 +32,15 @@ export function qualityFor(s: Settings, m: Monitor | undefined): Quality {
   }
 }
 
-/** Tham số cần khởi động lại engine mới đổi được. */
-export function sessionArgs(s: Settings, m: Monitor | undefined): string[] {
+/** Địa chỉ giả cho lúc bật mã PIN. iPhone nhớ máy đã ghép theo địa chỉ, nên địa chỉ mới là bị hỏi mã lại từ đầu. */
+export function newPinId(): string {
+  const b = randomBytes(6)
+  b[0] = (b[0]! & 0xfc) | 2      // địa chỉ tự đặt, không phải của nhà sản xuất nào
+  return [...b].map((x) => x.toString(16).padStart(2, '0').toUpperCase()).join(':')
+}
+
+/** Tham số cần khởi động lại engine mới đổi được. pinFile: danh sách iPhone đã nhập đúng mã. */
+export function sessionArgs(s: Settings, m: Monitor | undefined, pinFile = ''): string[] {
   const q = qualityFor(s, m)
   const width = Math.round((q.height * 16) / 9)
   // iPhone không gửi quá 60 fps qua AirPlay dù xin 120: đã đo với iPhone 16 Pro Max, iOS 27, màn 240 Hz
@@ -41,6 +49,8 @@ export function sessionArgs(s: Settings, m: Monitor | undefined): string[] {
   if (q.height > 1080) a.push('-h265')
   if (q.lowLatency) a.push('-vsync', 'no')
   if (s.youtube) a.push('-hls')
+  // thiếu -reg thì UxPlay cho qua cả máy chưa từng nhập mã
+  if (s.pin && s.pinId && pinFile) a.push('-m', s.pinId, '-pin', '-reg', pinFile)
   return a
 }
 

@@ -31,6 +31,7 @@ It is free and open source, with no ads and no account, and there is no app to i
 - **Control from the PC.** Click, swipe, scroll and type on the iPhone with your mouse and keyboard, over wifi. Optional, see [below](#control-the-iphone).
 - **YouTube without mirroring.** Tap AirPlay in the YouTube app and the PC loads the video itself.
 - **Works with your monitor.** Choose the screen and its display mode. Your original mode comes back afterwards.
+- **Asks for a PIN, if you want.** With the option on, an iPhone enters the code shown on the PC the first time it connects. Handy on a shared network.
 - **Updates itself.** New versions download in the background and install in place, with your settings kept.
 - **English and Vietnamese**, in light and dark.
 
@@ -138,6 +139,7 @@ The packages that `build.sh` needs are listed at the top of the script.
 | Command | What it covers |
 | --- | --- |
 | `npm test` in `app/` | App logic |
+| `engine/tests/pin_check.py` | Pairs like an iPhone with a right, wrong and missing PIN |
 | `engine/tests/windows_check.py` | Runs the receiver on Windows and measures where the picture lands on screen |
 | `engine/tests/fake_iphone.py` | Acts as an iPhone and streams to the receiver over the network |
 | `engine/tests/switch_check.py` | Switches repeatedly between mirroring and YouTube playback |

@@ -5,6 +5,7 @@ export type EngineEvent =
   | { ev: 'monitors'; list: Monitor[] }
   | { ev: 'client'; name: string; model: string }
   | { ev: 'connections'; n: number }
+  | { ev: 'pin'; code: string }
   | { ev: 'stream'; on: boolean }
   | { ev: 'video'; w: number; h: number; codec: string }
   | ({ ev: 'stats' } & Stats)

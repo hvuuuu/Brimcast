@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { LoadWatch } from '../src/main/adapt'
-import { cleanName, effectiveTier, qualityFor, sessionArgs } from '../src/main/args'
+import { cleanName, effectiveTier, newPinId, qualityFor, sessionArgs } from '../src/main/args'
 import { Control, type ControlEvent } from '../src/main/control'
 import { dataDir, storeDir } from '../src/main/migrate'
 import { redact } from '../src/main/report'
@@ -70,13 +70,23 @@ it('file cài đặt hỏng không làm sai kiểu', () => {
   expect(merge(defaults('vi'), { theme: 'dark' }).theme).toBe('dark')
 })
 
+it('mã PIN: chỉ bật khi có đủ địa chỉ và danh sách máy đã ghép', () => {
+  const id = newPinId(), s = { ...defaults('vi'), pin: true, pinId: id }
+  expect(id).toMatch(/^[0-9A-F][26AE](:[0-9A-F]{2}){5}$/); expect(newPinId()).not.toBe(id)
+  expect(sessionArgs(s, mon(1080), 'C:/x/pin.txt').slice(-5)).toEqual(['-m', id, '-pin', '-reg', 'C:/x/pin.txt'])
+  for (const a of [sessionArgs(s, mon(1080)), sessionArgs({ ...s, pin: false }, mon(1080), 'x')]) expect(a).not.toContain('-pin')
+  expect(merge(defaults('vi'), { pin: true, pinId: id })).toMatchObject({ pin: true, pinId: id })
+  expect(merge(defaults('vi'), { pin: 1, pinId: '-key' })).toMatchObject({ pin: false, pinId: '' })
+})
+
 it('nhật ký gửi đi không còn thông tin riêng, vẫn đọc được lỗi', () => {
   const t = redact([
     '07:11:44.123 engine exit -1073741819 (bất ngờ)',
     '@ {"ev":"client","name":"iPhone của \\"An\\"","model":"iPhone17,2"}', 'Accepted IPv4 client 192.168.1.23, fe80::1c2d:3e4f:aabb:1 deviceID A1:B2:C3:D4:E5:F6',
-    'request from iPhone của "An"', 'location = https://r3.googlevideo.com/play?ip=1.2.3.4&id=abc', 'C:\\Users\\An Nguyen\\AppData\\x.dll', '-n Brimcast (MAY-AN) pk 0123456789abcdef0123456789abcdef'
+    'request from iPhone của "An"', 'location = https://r3.googlevideo.com/play?ip=1.2.3.4&id=abc', 'C:\\Users\\An Nguyen\\AppData\\x.dll', '-n Brimcast (MAY-AN) pk 0123456789abcdef0123456789abcdef',
+    'pair-setup-pin:  device_id = 366B4165DD64AD3A', 'registered new client: x DeviceID = 12AB34CD56EF PK = ', 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA='
   ].join('\n'), ['MAY-AN'])
-  for (const s of ['của', 'Nguyen', '192.168', 'fe80', 'A1:B2', 'id=abc', '1.2.3.4', 'MAY-AN', '0123456789abcdef']) expect(t).not.toContain(s)
+  for (const s of ['của', 'Nguyen', '192.168', 'fe80', 'A1:B2', 'id=abc', '1.2.3.4', 'MAY-AN', '0123456789abcdef', '366B', '12AB', 'q83v', 'eJA=']) expect(t).not.toContain(s)
   for (const s of ['07:11:44.123 engine exit -1073741819', 'iPhone17,2', 'r3.googlevideo.com', 'x.dll']) expect(t).toContain(s)
 })
 

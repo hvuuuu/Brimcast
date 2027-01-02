@@ -150,6 +150,18 @@ try:
 except Exception as e: check(False, f"ket noi AirPlay: {e}")
 rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s")
 
+print("== ma PIN", flush=True)
+from pin_check import MAC, check_again, check_pin
+reg = out / "mã pin" / "pin.txt"; reg.parent.mkdir(exist_ok=True); reg.write_bytes(b"")     # app cũng tạo sẵn file rỗng
+pin_args = ("-s", "1920x1080@60", "-hls", "-as", "0", "-m", MAC, "-pin", "-reg", W32(reg)); p = None
+for name in ("pin", "pin-again"):
+    r = Run(name, *pin_args); check(r.wait(lambda r: r.last("ready"), 30), "san sang, co ma PIN"); port = (r.last("ready") or {}).get("port")
+    try:
+        if p: check_again(p, port, check)
+        else: p = check_pin(port, lambda: (r.last("pin") or {}).get("code"), reg, lambda: r.p.poll() is None, check)
+    except Exception as e: check(False, f"ma PIN: {e!r}")
+    rc, dt = r.quit(); check(rc == 0, f"thoat {rc} sau {dt:.1f}s")
+
 r = Run("window", "-as", "0", "-kmo", "fullscreen", "0", "-kmo", "demo", W32(samples / "video.kmv"))
 r.wait(lambda r: any(e["ev"] == "crop" for e in r.ev), 30); time.sleep(1); shot("windowed")
 w = r.last("window"); check(bool(w) and not w["fullscreen"] and w["w"] < W, f"che do cua so: {w}")

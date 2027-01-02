@@ -57,6 +57,14 @@ function Status({ s, t }: { s: State; t: Text }) {
           <button key={l} type="button" role="radio" aria-checked={s.settings.lang === l} onClick={() => set({ lang: l })}>{l === 'vi' ? 'Tiếng Việt' : 'English'}</button>
         ))}
       </div>
+      {s.pin && (
+        <div className="pin" role="alert">
+          <p>{t.pinTitle}</p>
+          <strong>{s.pin}</strong>
+          <p>{t.pinWhy}</p>
+          <button type="button" onClick={() => void api.dismiss()}>{t.close}</button>
+        </div>
+      )}
       {s.notice && (
         <div className="notice" role="alert">
           <p>{t.notices[s.notice]}</p>
@@ -212,6 +220,8 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         </label>
         <Name key={c.name} value={c.name} label={t.name} />
         <Check on={c.youtube} set={(v) => set({ youtube: v })} label={t.youtube} hint={t.youtubeHint} />
+        <Check on={c.pin} set={(v) => set({ pin: v })} label={t.pin} hint={t.pinHint} />
+        {c.pin && <button type="button" className="plain forget" onClick={() => void api.forgetPins()}>{t.pinForget}</button>}
         <Check on={c.onTop} set={(v) => set({ onTop: v })} label={t.onTop} />
         {s.update.canInstall && <Check on={c.autoUpdate} set={(v) => set({ autoUpdate: v })} label={t.autoUpdate} hint={t.autoUpdateHint} />}
       </details>

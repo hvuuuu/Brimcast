@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname, release } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
@@ -8,7 +8,7 @@ import { NAME } from '../shared/brand'
 import { CONTROL_ERRORS, CONTROL_STEPS, type ControlError, type ControlStep, type Mode, type Notice, type Press, PRESSES, type Sample, type Scene, type Settings, type State } from '../shared/types'
 import { barPlace, barShown } from '../shared/geometry'
 import { LoadWatch } from './adapt'
-import { effectiveTier, liveOptions, sessionArgs, TIERS } from './args'
+import { effectiveTier, liveOptions, newPinId, sessionArgs, TIERS } from './args'
 import { Control, type ControlEvent } from './control'
 import { Engine } from './engine'
 import type { EngineEvent } from './protocol'
@@ -47,7 +47,7 @@ async function main(): Promise<void> {
 
   const state: State = {
     settings: load(settingsFile, app.getLocale().startsWith('vi') ? 'vi' : 'en'),
-    monitors: [], phase: 'starting', client: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, control: { available: false, phase: 'idle', step: 'start', phone: null, error: null, paused: false, focused: false, toast: false }, logSaved: '', version: app.getVersion(), store,
+    monitors: [], phase: 'starting', client: '', pin: '', stats: null, demo: null, needsReconnect: false, notice: null, offer: null, hint: false, toast: null, control: { available: false, phase: 'idle', step: 'start', phone: null, error: null, paused: false, focused: false, toast: false }, logSaved: '', version: app.getVersion(), store,
     update: { phase: 'none', version: '', percent: 0, canInstall: false }
   }
   nativeTheme.themeSource = state.settings.theme      // CSS đọc qua prefers-color-scheme
@@ -69,7 +69,7 @@ async function main(): Promise<void> {
     onExit(code, expected) {
       log(`engine exit ${code}${expected ? '' : ' (bất ngờ)'}`)
       if (expected || quitting) return
-      video = null
+      video = null; showPin('')
       Object.assign(state, { stats: null, client: '', demo: null })
       if (++crashes > 3) { state.phase = 'failed'; notice('engine-crash'); return }
       state.phase = 'starting'; push()
@@ -96,12 +96,33 @@ async function main(): Promise<void> {
     return join(dir, s === 'video' && q.includes('-h265') ? 'video4k.kmv' : `${s}.kmv`)
   }
 
+  /* ---------- mã PIN ---------- */
+  const pinFile = join(data, 'pin-devices.txt')
+  /** Mất danh sách máy đã ghép thì phải đổi địa chỉ, kẻo iPhone tưởng đã ghép rồi nên không hỏi mã mà vẫn bị từ chối. */
+  function preparePin(): void {
+    const s = state.settings
+    if (!s.pin || (s.pinId && existsSync(pinFile))) return
+    s.pinId = newPinId()
+    try { writeFileSync(pinFile, '') } catch (e) { log(`không tạo được danh sách mã PIN: ${e}`) }
+    save(settingsFile, s)
+  }
+  const engineArgs = (): string[] => { preparePin(); return sessionArgs(state.settings, monitor(), pinFile) }
+  let pinTimer: NodeJS.Timeout | undefined
+  /** iPhone đang chờ nhập mã: đưa cửa sổ lên trên cùng mà không cướp bàn phím của app đang dùng. */
+  function showPin(code: string): void {
+    clearTimeout(pinTimer)
+    if (state.pin === code) { if (!code) return } else state.pin = code
+    if (code) pinTimer = setTimeout(() => { showPin(''); push() }, 120000)
+    if (!win || win.isDestroyed() || noWindow) return
+    if (code) { win.showInactive(); win.setAlwaysOnTop(true); win.moveTop() } else win.setAlwaysOnTop(false)
+  }
+
   async function start(): Promise<void> {
     if (!engine.installed) { state.phase = 'failed'; notice('engine-missing'); return }
     video = null; links = 0; clearTimeout(idle)
-    Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false }); offer(null); hint(0); toast(null)
+    Object.assign(state, { phase: 'starting', stats: null, client: '', needsReconnect: false }); offer(null); hint(0); toast(null); showPin('')
     push()
-    const args = sessionArgs(state.settings, monitor())
+    const args = engineArgs()
     runningArgs = args.join('\n')
     if (state.demo) args.push('-kmo', 'demo', samplePath(state.demo), '-as', '0')
     watch.reset()
@@ -201,14 +222,15 @@ async function main(): Promise<void> {
   function onEvent(e: EngineEvent): void {
     // trước dòng ghi nhật ký: phím người dùng gõ không được lưu lại
     if (e.ev === 'touch' || e.ev === 'wheel' || e.ev === 'keys' || e.ev === 'action') { const { ev, ...m } = e; control.send({ cmd: ev, ...m }); return }
-    if (e.ev !== 'stats') log(`@ ${JSON.stringify(e)}`)
+    if (e.ev !== 'stats') log(`@ ${JSON.stringify(e.ev === 'pin' ? { ev: e.ev } : e)}`)
     switch (e.ev) {
       case 'ready': clearTimeout(slowStart); state.phase = 'waiting'; syncControl(); push(); updater.resume(); break
-      case 'client': state.client = e.name; push(); break
+      case 'client': state.client = e.name; showPin(''); push(); break
+      case 'pin': showPin(e.code); push(); break
       case 'connections': links = e.n; if (e.n === 0) { state.client = ''; push() } break
       case 'stream':
         clearTimeout(idle)
-        if (e.on) { if (state.phase !== 'streaming') hint(10000); state.phase = 'streaming'; crashes = 0; watch.reset(); state.notice = null; if (state.control.phase === 'idle') state.control.error = null; syncControl(); push() }
+        if (e.on) { showPin(''); if (state.phase !== 'streaming') hint(10000); state.phase = 'streaming'; crashes = 0; watch.reset(); state.notice = null; if (state.control.phase === 'idle') state.control.error = null; syncControl(); push() }
         // đang chuyển giữa phản chiếu và YouTube thì hình tắt chừng một giây rồi có lại, đừng vội coi là xong
         else idle = setTimeout(() => {
           if (state.phase !== 'streaming') return
@@ -286,7 +308,7 @@ async function main(): Promise<void> {
     if (now && next.modes[now] !== old.modes[now]) toast(now)
     const before = liveOptions(old)
     liveOptions(next).forEach(([k, v], i) => { if (v !== before[i]![1]) engine.send(k, v) })
-    if (sessionArgs(next, monitor()).join('\n') !== runningArgs) {
+    if (engineArgs().join('\n') !== runningArgs) {
       if (state.phase === 'streaming' && !state.demo) state.needsReconnect = true
       else if (state.phase !== 'failed') { push(); await start(); return }
     } else state.needsReconnect = false
@@ -396,7 +418,13 @@ async function main(): Promise<void> {
     await start()
   })
   ipcMain.handle('reconnect', () => { state.demo = null; crashes = 0; state.notice = null; return start() })
-  ipcMain.handle('dismiss', () => { state.logSaved = ''; notice(null) })
+  ipcMain.handle('dismiss', () => { state.logSaved = ''; showPin(''); notice(null) })
+  ipcMain.handle('forget-pins', () => {
+    try { rmSync(pinFile, { force: true }) } catch (e) { log(`không xoá được danh sách mã PIN: ${e}`) }
+    state.settings.pinId = ''
+    state.demo = null; crashes = 0; state.notice = null
+    return start()      // iPhone đang chiếu cũng phải nhập lại mã
+  })
   ipcMain.handle('control', (_e, what: string) => {
     const c = state.control
     if (!c.available || c.phase === 'setup') return
@@ -408,9 +436,9 @@ async function main(): Promise<void> {
   const saveLog = (dir: string): string => {
     const name = `${NAME}-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`
     const file = join(dir, name)
-    const { preset, autoTier, modes, youtube } = state.settings
+    const { preset, autoTier, modes, youtube, pin } = state.settings
     const own = state.settings.name.startsWith(NAME) ? [] : [state.settings.name]
-    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube })], [hostname(), ...own]))
+    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, pin })], [hostname(), ...own]))
     return file
   }
   ipcMain.handle('save-log', () => {
@@ -523,8 +551,11 @@ async function main(): Promise<void> {
       } catch (e) { res.bar = { error: String(e), seen } }
       Object.assign(state.control, keep); await apply({ control: false, hud: hudWas })
     }
-    state.demo = null; await start()
+    state.demo = null; await apply({ pin: true }); await start()
     res.waitingAgain = await until(() => state.phase === 'waiting', 30000)
+    onEvent({ ev: 'pin', code: '0427' }); await wait(800); await snap(win, 'app-pin')
+    res.pin = { shown: state.pin, onTop: win?.isAlwaysOnTop() ?? null, args: runningArgs.includes('\n-pin\n-reg\n'), id: state.settings.pinId, file: existsSync(pinFile) }
+    showPin('')
     writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 2))
     app.quit()
   }
