@@ -144,6 +144,7 @@ The packages that `build.sh` needs are listed at the top of the script.
 | `engine/tests/pin_check.py` | Pairs like an iPhone with a right, wrong and missing PIN |
 | `engine/tests/windows_check.py` | Runs the receiver on Windows and measures where the picture lands on screen |
 | `engine/tests/fake_iphone.py` | Acts as an iPhone and streams to the receiver over the network |
+| `engine/tests/codec_check.py` | Plays a YouTube-style stream over a slow network and checks the picture keeps moving |
 | `engine/tests/switch_check.py` | Switches repeatedly between mirroring and YouTube playback |
 | `control/tests/helper_check.py` | Checks gestures, keys and reconnecting for iPhone control |
 | `app/test/installed.ps1` | Installs, runs, updates and removes the app |

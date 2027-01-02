@@ -5,7 +5,7 @@
 # GStreamer dùng bản Windows chính thức trên PyPI. Kết quả nằm ở ../dist-engine.
 set -euo pipefail
 cd "$(dirname "$0")"; HERE=$PWD
-UXPLAY=026f9ba0a59d41002958e32f594c50d4be12c687     # 1.74
+UXPLAY=aed291bf52cbb002ac6aa313819a43d2484050e4     # 1.74, nhánh hlswork: bản 2026-12-19 có các bản sửa YouTube
 PLIST=2.6.0
 GST=1.28.10
 OUT="$HERE/../dist-engine"; W="$HERE/.work"; mkdir -p "$W"
@@ -80,7 +80,8 @@ X
 
 # ---------- UxPlay + phần của Brimcast ----------
 SRC="$W/uxplay"
-if [ ! -d "$SRC/.git" ]; then git init -q "$SRC"; git -C "$SRC" remote add origin https://github.com/FDH2/UxPlay.git; git -C "$SRC" fetch -q --depth 1 origin $UXPLAY; fi
+if [ ! -d "$SRC/.git" ]; then git init -q "$SRC"; git -C "$SRC" remote add origin https://github.com/FDH2/UxPlay.git; fi
+git -C "$SRC" cat-file -e $UXPLAY 2>/dev/null || git -C "$SRC" fetch -q --depth 1 origin $UXPLAY
 git -C "$SRC" checkout -q -f $UXPLAY; git -C "$SRC" clean -qfd -e build
 git -C "$SRC" apply --whitespace=nowarn "$HERE/uxplay.patch"
 mkdir -p "$SRC/km"; cp km/*.[ch] engine.rc engine.manifest "$SRC/km/"; cp ../app/build/icon.ico "$SRC/km/app.ico"

@@ -628,6 +628,7 @@ async function main(): Promise<void> {
     res.pin = { shown: state.pin, onTop: win?.isAlwaysOnTop() ?? null, args: runningArgs.includes('\n-pin\n-reg\n'), id: state.settings.pinId, file: existsSync(pinFile) }
     showPin('')
     // chỉ có tiếng vì đang tắt nhận video YouTube: báo, và bật lên thì engine nhận video ngay
+    const youtube = state.settings.youtube
     await apply({ youtube: false }); await until(() => state.phase === 'waiting', 30000)
     onEvent({ ev: 'audio' }); const told = state.notice; await wait(300); await snap(win, 'app-audio-only')
     await apply({ youtube: true })
@@ -639,6 +640,7 @@ async function main(): Promise<void> {
     await until(() => state.phase === 'waiting', 30000)
     onEvent({ ev: 'client', name: 'iPhone' } as EngineEvent); onEvent({ ev: 'connections', n: 0 }); await wait(9000); ids.push(state.settings.pinId)
     res.pinEvery = new Set(ids).size
+    await apply({ youtube })
     writeFileSync(join(dir, 'result.json'), JSON.stringify(res, null, 2))
     app.quit()
   }
