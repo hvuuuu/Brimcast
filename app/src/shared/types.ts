@@ -27,6 +27,8 @@ export interface Settings {
   youtube: boolean
   /** iPhone kết nối lần đầu phải nhập mã hiện trên máy này */
   pin: boolean
+  /** hỏi mã ở mọi lần kết nối, không nhớ máy đã nhập đúng */
+  pinEvery: boolean
   /** địa chỉ riêng dùng khi bật mã PIN; đổi địa chỉ thì mọi iPhone phải nhập lại mã */
   pinId: string
   /** tự nối phần điều khiển mỗi khi iPhone chiếu */

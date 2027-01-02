@@ -220,8 +220,9 @@ function Panel({ s, t, mon }: { s: State; t: Text; mon: Monitor | undefined }) {
         </label>
         <Name key={c.name} value={c.name} label={t.name} />
         <Check on={c.youtube} set={(v) => set({ youtube: v })} label={t.youtube} hint={t.youtubeHint} />
-        <Check on={c.pin} set={(v) => set({ pin: v })} label={t.pin} hint={t.pinHint} />
-        {c.pin && <button type="button" className="plain forget" onClick={() => void api.forgetPins()}>{t.pinForget}</button>}
+        <Check on={c.pin} set={(v) => set({ pin: v })} label={t.pin} hint={c.pinEvery ? undefined : t.pinHint} />
+        {c.pin && <div className="sub"><Check on={c.pinEvery} set={(v) => set({ pinEvery: v })} label={t.pinEvery} hint={t.pinEveryHint} /></div>}
+        {c.pin && !c.pinEvery && <button type="button" className="plain forget" onClick={() => void api.forgetPins()}>{t.pinForget}</button>}
         <Check on={c.onTop} set={(v) => set({ onTop: v })} label={t.onTop} />
         {s.update.canInstall && <Check on={c.autoUpdate} set={(v) => set({ autoUpdate: v })} label={t.autoUpdate} hint={t.autoUpdateHint} />}
       </details>

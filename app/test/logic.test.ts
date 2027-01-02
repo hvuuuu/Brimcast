@@ -77,6 +77,7 @@ it('mã PIN: chỉ bật khi có đủ địa chỉ và danh sách máy đã gh�
   for (const a of [sessionArgs(s, mon(1080)), sessionArgs({ ...s, pin: false }, mon(1080), 'x')]) expect(a).not.toContain('-pin')
   expect(merge(defaults('vi'), { pin: true, pinId: id })).toMatchObject({ pin: true, pinId: id })
   expect(merge(defaults('vi'), { pin: 1, pinId: '-key' })).toMatchObject({ pin: false, pinId: '' })
+  expect(merge(defaults('vi'), { pinEvery: true }).pinEvery).toBe(true); expect(merge(defaults('vi'), { pin: true }).pinEvery).toBe(false)
 })
 
 it('nhật ký gửi đi không còn thông tin riêng, vẫn đọc được lỗi', () => {
