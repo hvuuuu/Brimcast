@@ -450,7 +450,8 @@ async function main(): Promise<void> {
     const file = join(dir, name)
     const { preset, autoTier, modes, youtube, pin, pinEvery } = state.settings
     const own = state.settings.name.startsWith(NAME) ? [] : [state.settings.name]
-    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, pin, pinEvery })], [hostname(), ...own]))
+    writeFileSync(file, buildReport(logFile, [header(), `Windows ${release()}`, `phase ${state.phase}, notice ${state.notice}`, JSON.stringify({ preset, autoTier, modes, youtube, pin, pinEvery, control: state.settings.control })],
+      [hostname(), ...own, ...(state.control.phone ? [state.control.phone] : [])], ['control.log.1', 'control.log'].map((f) => join(data, 'control', f))))
     return file
   }
   ipcMain.handle('save-log', () => {
@@ -521,6 +522,8 @@ async function main(): Promise<void> {
     await apply({ theme: 'system' })
     hint(0); await apply({ hud: false }); hint(20000); push(); await wait(800); await snap(hud, 'hud-keys'); hint(0); toast('video'); push(); await wait(800); await snap(hud, 'hud-toast'); toast(null); await apply({ hud: true })
     offer(1); push(); await wait(1200); await snap(hud, 'hud-offer'); offer(null)
+    // bản cài thử chưa nối iPhone nào: ghi thêm một dòng giả để chắc chắn phần điều khiển có trong nhật ký và được lọc
+    mkdirSync(join(data, 'control'), { recursive: true }); appendFileSync(join(data, 'control', 'control.log'), 'WARNING brimcast thử 00008140-001A2B3C4D5E6F78\n')
     state.logSaved = basename(saveLog(dir)); push(); await wait(1500); await snap(win, 'app-log-saved'); state.logSaved = ''
     // game phải dùng kiểu hình riêng, không lấy của video
     await apply({ modes: { ...state.settings.modes, video: 'auto' } })

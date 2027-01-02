@@ -111,7 +111,7 @@ These work while the picture window is active.
 
 **A quality change has no effect.** The resolution is fixed when the iPhone connects, so start Screen Mirroring again.
 
-**Something else.** Choose **Report a problem** in the app to save a log to your Downloads folder, then attach it to an [issue](https://github.com/hvuuuu/Brimcast/issues). The PC name, iPhone name and network addresses are removed from the log, and nothing is sent automatically.
+**Something else.** Choose **Report a problem** in the app to save a log to your Downloads folder, then attach it to an [issue](https://github.com/hvuuuu/Brimcast/issues). It includes the iPhone control log. The PC name, iPhone name, device identifiers and network addresses are removed, and nothing is sent automatically.
 
 ## Building from source
 
