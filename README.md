@@ -69,6 +69,8 @@ Optional, and off until you set it up. You need iOS 27 or later, and a cable for
 | Side button | Back |
 | `F8` | Switch mouse and keyboard between the iPhone and Windows |
 
+**Copy and paste.** Turn on **Share copy and paste with the iPhone** in the same section. Copy on the PC, click the picture and paste on the iPhone with `Ctrl`+`V`. What you copy on the iPhone can be pasted in Windows right away. It works with text and with PNG or JPEG pictures, and only while control is connected. Passwords that a password manager marks as private are not sent.
+
 The bar on the picture shows who has the mouse and keyboard. Click it for a menu with the same actions.
 
 Good to know:

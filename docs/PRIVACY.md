@@ -9,6 +9,7 @@ Brimcast is a free, open source Windows app that shows your iPhone screen on you
 - **Your screen and sound.** The iPhone sends them to your PC over your own local network. Brimcast plays them live and does not record, save or upload them.
 - **Names on your network.** So that the iPhone can find it, Brimcast announces a name on your local network, by default "Brimcast" plus the PC's name. You can change it in the app. The app shows the name of the connected iPhone.
 - **Mouse and keyboard.** If you set up iPhone control (GitHub version only), clicks and keys on the picture go straight to your iPhone over the cable or your local network. They are not saved or logged. The iPhone's name, its identifier and the pairing keys are stored on your PC.
+- **Copy and paste.** If you turn on sharing with the iPhone (off by default, GitHub version only), what you last copied on the PC goes to your iPhone when you click its picture, and what you copy on the iPhone goes to the PC's clipboard. It travels over the same encrypted local connection as control and is not saved or logged by Brimcast.
 - **PIN.** If you turn on the PIN, the name, identifier and public key of each iPhone that entered it are stored on your PC, so it isn't asked again. "Make every iPhone enter a code again" deletes that list.
 - **Settings and a log.** Both are files on your PC. The log can contain the iPhone's name, local network addresses and technical details of the connection. It is replaced as it fills up.
 
@@ -36,6 +37,7 @@ Brimcast là app Windows miễn phí, mã nguồn mở, đưa màn hình iPhone 
 - **Hình và tiếng.** iPhone gửi thẳng tới máy tính qua mạng nội bộ của bạn. Brimcast chỉ phát trực tiếp, không ghi lại, không lưu, không tải lên đâu cả.
 - **Tên trong mạng.** Để iPhone tìm thấy, Brimcast báo một cái tên trong mạng nội bộ, mặc định là "Brimcast" kèm tên máy tính. Bạn đổi được trong app. App hiện tên iPhone đang kết nối.
 - **Chuột và phím.** Nếu bạn thiết lập điều khiển iPhone (chỉ có ở bản GitHub), thao tác chuột và phím trên hình đi thẳng tới iPhone qua cáp hoặc mạng nội bộ, không lưu và không ghi nhật ký. Tên iPhone, mã máy và khoá ghép nối được lưu trên máy bạn.
+- **Copy dán.** Nếu bạn bật copy dán chung với iPhone (mặc định tắt, chỉ có ở bản GitHub), thứ bạn vừa copy trên máy tính được gửi sang iPhone khi bạn bấm vào hình, và thứ bạn copy trên iPhone được đưa vào bộ nhớ tạm của máy tính. Dữ liệu đi qua cùng kết nối mã hoá trong mạng nội bộ với phần điều khiển, Brimcast không lưu và không ghi nhật ký.
 - **Mã PIN.** Nếu bạn bật mã PIN, tên, mã máy và khoá công khai của từng iPhone đã nhập đúng mã được lưu trên máy bạn để lần sau khỏi hỏi lại. Nút "Bắt mọi iPhone nhập lại mã" xoá danh sách đó.
 - **Cài đặt và nhật ký.** Là các file nằm trên máy bạn. Nhật ký có thể chứa tên iPhone, địa chỉ mạng nội bộ và thông số kỹ thuật của kết nối, đầy thì tự ghi đè.
 

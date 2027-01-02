@@ -253,6 +253,98 @@ async def session() -> None:
         h.server_class = old
 
 
+async def board() -> None:
+    """Copy dán chung: chỉ chạy khi bật, gửi thứ mới nhất, không lộ nội dung ra nhật ký."""
+    from pymobiledevice3.remote.core_device import pasteboard_service as ps
+
+    events, sent, boards, logged = [], [], [], []
+    slow = [0.0]
+
+    class Monitor:
+        def __init__(self, _rsd, on_change):
+            self.on_change, self.running = on_change, False
+            boards.append(self)
+
+        async def start(self):
+            self.running = True
+
+        async def stop(self):
+            self.running = False
+
+        async def set_text(self, text, timeout=5.0):
+            await asyncio.sleep(slow[0])
+            if text == "hỏng":
+                raise ConnectionError("nội dung hỏng")
+            sent.append(text)
+
+        async def set_image(self, data, uti="public.png", timeout=5.0):
+            sent.append((data, uti))
+
+    class Fake:
+        rotation = 0
+
+        def __init__(self, _rsd, **_):
+            self._stream_started_t, self._last_packet_t = 1.0, 2.0
+
+        async def serve(self):
+            await asyncio.Event().wait()
+
+        async def act(self, path, body): ...
+
+        def stuck(self):
+            return False
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            logged.append(record.getMessage())
+
+    keep = Keep()
+    h.log.addHandler(keep)
+    logging.disable(logging.NOTSET)
+    old, h.server_class, was, ps.PasteboardMonitor = h.server_class, lambda: Fake, ps.PasteboardMonitor, Monitor
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            helper = h.Helper(Path(d), events.append)
+            helper.saved = {"udid": "U-1", "name": "x"}
+            helper.session = lambda: helper.control(None)
+            clips = lambda: [e for e in events if e["ev"] == "clipboard"]
+            await helper.handle({"cmd": "connect"})
+            await asyncio.sleep(0.6)
+            await helper.handle({"cmd": "copy", "text": "bí mật"})
+            check("chưa bật thì không đụng tới bộ nhớ tạm", helper.phase == "on" and not boards and not sent, (boards, sent))
+            await helper.handle({"cmd": "clipboard", "on": True})
+            await asyncio.sleep(0.6)
+            check("bật lúc đang điều khiển", len(boards) == 1 and boards[0].running)
+            boards[0].on_change(ps.PasteboardContent(text="từ iPhone"))
+            boards[0].on_change(ps.PasteboardContent(image=b"ab", image_uti="public.jpeg"))
+            boards[0].on_change(ps.PasteboardContent(image=b"ab", image_uti="public.heic"))
+            check("iPhone copy thì báo cho app", clips() == [{"ev": "clipboard", "text": "từ iPhone"}, {"ev": "clipboard", "image": "YWI="}], clips())
+            slow[0] = 0.05
+            for t in ("một", "hai", "ba"):
+                await helper.handle({"cmd": "copy", "text": t})
+                await asyncio.sleep(0.01)
+            await asyncio.sleep(0.2)
+            check("copy liền mấy lần thì gửi lần cuối", sent == ["một", "ba"], sent)
+            await helper.handle({"cmd": "copy", "text": "hỏng"})
+            await asyncio.sleep(0.1)
+            await helper.handle({"cmd": "copy", "image": "YWI="})
+            await asyncio.sleep(0.1)
+            check("gửi hỏng thì lần sau vẫn gửi được, ảnh đi dạng PNG", sent[2:] == [(b"ab", "public.png")], sent)
+            await helper.handle({"cmd": "clipboard", "on": False})
+            await asyncio.sleep(0.6)
+            check("tắt thì thôi, vẫn điều khiển tiếp", not boards[0].running and helper.phase == "on")
+            await helper.handle({"cmd": "clipboard", "on": True})
+            await asyncio.sleep(0.6)
+            await helper.handle({"cmd": "disconnect"})
+            check("ngắt điều khiển thì dừng theo", len(boards) == 2 and not boards[1].running)
+            text = " ".join(logged)
+            check("nhật ký không có nội dung copy", "send failed: ConnectionError" in text and not any(w in text for w in ("bí mật", "từ iPhone", "nội dung", "hai")), logged)
+    finally:
+        h.server_class, ps.PasteboardMonitor = old, was
+        h.log.removeHandler(keep)
+        logging.disable(logging.CRITICAL)
+
+
 def talk() -> None:
     """Chạy như app chạy: một tiến trình, nói qua stdin và stdout."""
     with tempfile.TemporaryDirectory() as d:
@@ -288,4 +380,5 @@ if __name__ == "__main__":
     asyncio.run(gestures())
     asyncio.run(server())
     asyncio.run(session())
+    asyncio.run(board())
     print("xong")

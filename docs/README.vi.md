@@ -37,6 +37,8 @@ Không bắt buộc, thiết lập rồi mới bật. Cần iOS 27 trở lên, v
 
 Trên hình: bấm, kéo, lăn chuột và gõ như trên iPhone. Chuột phải về Home, nút giữa mở đa nhiệm, nút hông quay lại. Thanh nhỏ trên hình cho biết chuột phím đang ở đâu, bấm vào thì mở menu.
 
+Bật **Copy dán chung với iPhone** ở cùng mục đó để copy trên máy tính, bấm vào hình rồi dán bên iPhone bằng `Ctrl`+`V`, và copy trên iPhone thì dán luôn được trong Windows. Dùng được với chữ và ảnh PNG, JPEG, chỉ trong lúc đang điều khiển. Mật khẩu mà trình quản lý mật khẩu đánh dấu riêng tư thì không được gửi.
+
 - App cần camera hoặc micro trên iPhone không chạy được lúc đang điều khiển.
 - Gõ tiếng Việt thì tắt bộ gõ trên máy tính và chọn bàn phím tiếng Việt trên iPhone.
 - Chế độ nhà phát triển làm iPhone kém an toàn hơn một chút. Không dùng điều khiển nữa thì tắt ở cùng chỗ đó.

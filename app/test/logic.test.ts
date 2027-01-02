@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { LoadWatch } from '../src/main/adapt'
 import { cleanName, effectiveTier, newPinId, qualityFor, sessionArgs } from '../src/main/args'
+import { type Clip, ClipShare } from '../src/main/clip'
 import { Control, type ControlEvent } from '../src/main/control'
 import { dataDir, storeDir } from '../src/main/migrate'
 import { buildReport, redact } from '../src/main/report'
@@ -103,6 +104,20 @@ it('báo lỗi gom cả nhật ký điều khiển, không lộ mã máy iPhone'
   for (const s of ['001A2B3C', 'ABCDEF01', '7463920', 'F2LXK0', 'cua-An', 'fe80', 'của An', 'Nguyen']) expect(t).not.toContain(s)
   for (const s of ['engine exit 0', '2027-01-02 10:11:12,345 INFO brimcast iOS 27.0, iPhone17,2', 'line 42, in connect', 'ConnectionTerminatedError: gone']) expect(t).toContain(s)
   expect(t.indexOf('500 cũ')).toBeGreaterThan(0); expect(t.indexOf('500 cũ')).toBeLessThan(t.indexOf('iOS 27.0'))
+})
+
+it('copy dán chung: gửi một lần, không dội ngược, bỏ qua thứ bị giấu', async () => {
+  let win: Clip | null = { text: 'a\r\nb' }
+  const sent: Clip[] = []
+  // ảnh ghi vào rồi đọc ra thường khác byte
+  const s = new ClipShare({ read: async () => win, write: async (c) => { win = 'image' in c ? { image: `${c.image}-win` } : { text: c.text.replace(/\n/g, '\r\n') }; return true }, send: (c) => { sent.push(c) } })
+  expect([await s.toPhone(), await s.toPhone()]).toEqual([true, false]); expect(sent).toEqual([{ text: 'a\nb' }])
+  for (const c of [{ text: 'từ\niPhone' }, { image: 'AAAA' }]) { void s.fromPhone(c); expect(await s.toPhone()).toBe(false) }
+  win = null; expect(await s.toPhone()).toBe(false)
+  win = { text: 'x'.repeat(17 * 1024 * 1024) }; expect(await s.toPhone()).toBe(false)
+  win = { text: 'mới' }; expect(await s.toPhone()).toBe(true); s.forget(); expect(await s.toPhone()).toBe(true)
+  win = { text: 'rời đi' }; let on = true; const p = s.toPhone(() => on); await Promise.resolve(); on = false; expect(await p).toBe(false)
+  expect(sent).toHaveLength(3)
 })
 
 describe('hình minh hoạ khớp với engine', () => {
@@ -223,6 +238,10 @@ describe('điều khiển iPhone', () => {
     m.c.send({ cmd: 'connect' }); m.c.send({ cmd: 'keys', usages: [4, 5] })
     await until(() => m.ev.length === 2); expect(m.ev[1]).toMatchObject({ step: '{"cmd":"keys","usages":[4,5]}' })
     await m.c.stop(); expect(m.ev).toHaveLength(2); expect(m.log.join()).not.toContain('usages')
+  })
+  linux('ảnh từ iPhone là một dòng dài nhiều MB', async () => {
+    const m = make(`const s='x'.repeat(8e6);process.stdout.write(JSON.stringify({ev:'clipboard',image:s})+'\\n'+JSON.stringify({ev:'paired',name:null})+'\\n');setInterval(()=>{},1e3);process.stdin.on('end',()=>process.exit(0)).resume()`)
+    m.c.start(); await until(() => m.ev.length === 2); expect((m.ev[0] as { image: string }).image).toHaveLength(8e6); await m.c.stop(); expect(m.log).toEqual([])
   })
   linux('chết ngang thì báo lỗi và về trạng thái chờ', async () => {
     const m = make('process.exit(3)'); m.c.start(); await until(() => m.ev.length === 2)

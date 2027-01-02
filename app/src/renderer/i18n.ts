@@ -58,6 +58,7 @@ const vi = {
   controlSetup: 'Thiết lập bằng cáp', controlAgain: 'Thiết lập lại bằng cáp', controlRetry: 'Nối lại',
   controlOn: 'Điều khiển iPhone khi đang chiếu',
   controlState: { off: 'F8 trên hình cũng bật được', wait: 'Tự nối khi iPhone bắt đầu chiếu', live: 'Chuột và phím đang ở iPhone. F8 để đổi', paused: 'Chuột và phím đang ở Windows. F8 để đổi' },
+  clipboard: 'Copy dán chung với iPhone', clipboardHint: 'Copy trên máy này rồi bấm vào hình để dán bên iPhone. Copy trên iPhone thì dán luôn được ở đây',
   controlNote: 'Lúc đang điều khiển, app cần camera hoặc micro trên iPhone không chạy được. Gõ tiếng Việt thì tắt bộ gõ trên máy này và chọn bàn phím tiếng Việt trên iPhone.',
   controlSteps: { start: 'Đang tìm iPhone trên wifi', find: 'Đang tìm iPhone qua cáp', trust: 'Mở khoá iPhone, bấm Tin cậy nếu được hỏi', tools: 'Đang chuẩn bị công cụ trên iPhone, có thể mất vài phút', pair: 'Đang ghép nối wifi', open: 'Đang mở phần điều khiển', again: 'Mất kết nối, đang nối lại' } as Record<ControlStep, string>,
   controlErrors: {
@@ -148,6 +149,7 @@ const en: typeof vi = {
   controlSetup: 'Set up with a cable', controlAgain: 'Set up again with a cable', controlRetry: 'Reconnect control',
   controlOn: 'Control the iPhone while it is showing',
   controlState: { off: 'F8 on the picture turns it on too', wait: 'Connects when the iPhone starts showing', live: 'Mouse and keys go to the iPhone. F8 switches', paused: 'Mouse and keys stay on Windows. F8 switches' },
+  clipboard: 'Share copy and paste with the iPhone', clipboardHint: 'Copy on this PC, click the picture and paste on the iPhone. What you copy on the iPhone can be pasted here right away',
   controlNote: 'While in control, iPhone apps that need the camera or microphone won’t run.',
   controlSteps: { start: 'Looking for the iPhone on wifi', find: 'Looking for the iPhone on the cable', trust: 'Unlock the iPhone and tap Trust if asked', tools: 'Preparing tools on the iPhone, may take a few minutes', pair: 'Pairing over wifi', open: 'Opening control', again: 'Connection lost, trying again' },
   controlErrors: {
